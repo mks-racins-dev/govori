@@ -64,6 +64,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IContentProvider, DbContentProvider>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<AppleTokenValidator>();
+builder.Services.AddSingleton<GoogleTokenValidator>();
 builder.Services.AddHostedService<EvaluationWorker>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
