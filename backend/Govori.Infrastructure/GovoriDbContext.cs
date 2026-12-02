@@ -13,6 +13,7 @@ public class GovoriDbContext(DbContextOptions<GovoriDbContext> options) : DbCont
     public DbSet<UiText> UiTexts => Set<UiText>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<HiddenCategory> HiddenCategories => Set<HiddenCategory>();
+    public DbSet<CreditPurchase> CreditPurchases => Set<CreditPurchase>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,8 @@ public class GovoriDbContext(DbContextOptions<GovoriDbContext> options) : DbCont
         modelBuilder.Entity<AppSetting>().HasKey(s => s.Key);
         modelBuilder.Entity<HiddenCategory>().HasKey(h => new { h.UserId, h.CategoryId });
         modelBuilder.Entity<HiddenCategory>().HasOne<User>().WithMany().HasForeignKey(h => h.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<CreditPurchase>().HasKey(p => p.TransactionId);
+        modelBuilder.Entity<CreditPurchase>().HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<HiddenCategory>().HasOne<Category>().WithMany().HasForeignKey(h => h.CategoryId).OnDelete(DeleteBehavior.Cascade);
     }
 }

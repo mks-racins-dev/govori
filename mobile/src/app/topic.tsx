@@ -8,6 +8,7 @@ import { MicArt, ShuffleIcon } from '@/components/icons';
 import { Badge, Button, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api } from '@/lib/api';
+import { isOutOfRecordings, useBilling } from '@/lib/billing';
 import { colors, radius, shadow, spacing, type } from '@/theme';
 
 const MAX_REROLLS = 2;
@@ -22,6 +23,14 @@ export default function TopicScreen() {
   const [rerolls, setRerolls] = useState(0);
   const [exclude, setExclude] = useState<number | undefined>();
   const [secondsLeft, setSecondsLeft] = useState(prepSeconds(1));
+  const billing = useBilling();
+
+  // Nothing left to record with: the paywall opens before the user spends effort on a topic.
+  // If the status can't be loaded, the server still refuses the upload, and the record screen opens the paywall.
+  const blocked = isOutOfRecordings(billing.data);
+  useEffect(() => {
+    if (blocked) router.replace({ pathname: '/paywall', params: { reason: billing.data!.plan ? 'limit' : 'free' } });
+  }, [blocked, billing.data]);
 
   const topic = useQuery({
     queryKey: ['topic', category, genre, rerolls],
@@ -41,11 +50,11 @@ export default function TopicScreen() {
 
   // Prep countdown restarts whenever a new topic arrives, then auto-starts recording.
   useEffect(() => {
-    if (!topic.data) return;
+    if (!topic.data || blocked) return;
     setSecondsLeft(prepSeconds(topic.data.difficulty));
     const id = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
     return () => clearInterval(id);
-  }, [topic.data]);
+  }, [topic.data, blocked]);
 
   useEffect(() => {
     if (secondsLeft <= 0 && topic.data) start();

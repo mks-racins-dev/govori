@@ -59,6 +59,11 @@ else
         new ClaudeEvaluator(http, sp.GetRequiredService<IContentProvider>(), anthropicKey,
             config["Anthropic:Model"] ?? "claude-haiku-5-5"));
 
+// Subscriptions are checked only when RevenueCat is configured; otherwise recordings are not limited.
+var revenueCatKey = config["RevenueCat:SecretKey"];
+if (!string.IsNullOrWhiteSpace(revenueCatKey))
+    builder.Services.AddHttpClient<IStoreBilling, RevenueCatBilling>(http => new RevenueCatBilling(http, revenueCatKey));
+builder.Services.AddScoped<BillingService>();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IContentProvider, DbContentProvider>();
@@ -109,6 +114,7 @@ app.MapContentEndpoints();
 app.MapTopicEndpoints();
 app.MapAttemptEndpoints();
 app.MapMeEndpoints();
+app.MapBillingEndpoints();
 
 app.Run();
 public partial class Program;

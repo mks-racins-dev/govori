@@ -137,6 +137,23 @@ export type Me = {
   criteria: Partial<Record<RubricKey, number>> | null;
 };
 
+/**
+ * What the user may record. `enabled` is false when the server checks no subscriptions: then nothing is limited.
+ * `remaining` counts the month's subscription quota left, bought packs and the free recording.
+ */
+export type BillingStatus = {
+  enabled: boolean;
+  userId: string;
+  plan: string | null;
+  planExpiresAt: string | null;
+  monthlyLimit: number | null;
+  usedThisMonth: number;
+  extraRecordings: number;
+  freeLeft: number;
+  remaining: number;
+  resetsAt: string;
+};
+
 export class ApiError extends Error {
   constructor(public status: number, detail?: string) {
     super(detail ? `HTTP ${status}: ${detail}` : `HTTP ${status}`);
@@ -214,6 +231,8 @@ export const api = {
   },
 
   me: () => request<Me>('/me'),
+  billing: () => request<BillingStatus>('/billing'),
+  syncBilling: () => request<BillingStatus>('/billing/sync', { method: 'POST' }),
   setHiddenCategories: (categories: string[]) =>
     request<void>('/me/hidden-categories', { method: 'PUT', body: JSON.stringify({ categories }) }),
   deleteAccount: () => request<void>('/me', { method: 'DELETE' }),

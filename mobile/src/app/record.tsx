@@ -16,6 +16,7 @@ import { Button, Centered, Muted, Screen } from '@/components/ui';
 import { dbToLevel, Waveform } from '@/components/waveform';
 import { t } from '@/i18n/ru';
 import { api, ApiError } from '@/lib/api';
+import { billingKey } from '@/lib/billing';
 import { formatClock } from '@/lib/format';
 import { colors, fonts, spacing, type } from '@/theme';
 
@@ -117,8 +118,15 @@ export default function RecordScreen() {
     try {
       const { id } = await api.uploadAttempt(Number(topicId), result.current.durationSec, result.current.uri);
       queryClient.invalidateQueries({ queryKey: ['attempts'] });
+      queryClient.invalidateQueries({ queryKey: billingKey });
       router.replace(`/attempt/${id}`);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 402) {
+        // Nothing left to record with (e.g. used up on another device): the recording is not kept.
+        const status = await queryClient.fetchQuery({ queryKey: billingKey, queryFn: api.billing, staleTime: 0 }).catch(() => null);
+        router.replace({ pathname: '/paywall', params: { reason: status?.plan ? 'limit' : 'free' } });
+        return;
+      }
       if (e instanceof ApiError && e.status === 429) {
         Alert.alert(t.record.limit);
         router.replace('/');

@@ -113,7 +113,7 @@ public static class Endpoints
         var g = app.MapGroup("/attempts").RequireAuthorization();
 
         g.MapPost("/", async (HttpRequest req, ClaimsPrincipal user, GovoriDbContext db, IAudioStorage storage,
-            ILogger<AttemptLog> log, CancellationToken ct) =>
+            BillingService billing, ILogger<AttemptLog> log, CancellationToken ct) =>
         {
             var userId = user.UserId();
             if (!req.HasFormContentType)
@@ -131,6 +131,9 @@ public static class Endpoints
             var since = DateTime.UtcNow.AddDays(-1);
             if (await db.Attempts.CountAsync(a => a.UserId == userId && a.CreatedAt > since, ct) >= DailyAttemptLimit)
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            // No recordings left: the app opens the paywall. Charged last, once the upload is known to be valid.
+            if (!await billing.TryChargeAsync(userId, ct))
+                return Results.StatusCode(StatusCodes.Status402PaymentRequired);
 
             var attempt = new Attempt
             {

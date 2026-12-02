@@ -26,6 +26,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public FakeEvaluator Evaluator { get; } = new();
     public FakeTranscriber Transcriber { get; } = new();
     public FakeSynthesizer Synthesizer { get; } = new();
+    public FakeStore Store { get; } = new();
     public string StoragePath => _storage;
 
     public async Task InitializeAsync()
@@ -49,6 +50,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 s.AddSingleton<ITranscriber>(Transcriber);
                 s.AddSingleton<ISpeechEvaluator>(Evaluator);
                 s.AddSingleton<ISpeechSynthesizer>(Synthesizer);
+                s.AddSingleton<IStoreBilling>(Store);
             });
         });
         _ = _factory.Server; // start host: runs migrations and seeding
@@ -185,6 +187,23 @@ public sealed class FakeSynthesizer : ISpeechSynthesizer
         if (Interlocked.Decrement(ref _failuresLeft) >= 0) throw new HttpRequestException("TTS is down (simulated)");
         return System.Text.Encoding.UTF8.GetBytes(text);
     }
+}
+
+/// <summary>
+/// The store, as RevenueCat would answer. Users the test hasn't set up hold a Pro subscription, so the other tests
+/// are not limited by billing.
+/// </summary>
+public sealed class FakeStore : IStoreBilling
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, StoreCustomer> _customers = new();
+
+    public static readonly StoreCustomer Unlimited =
+        new([new StoreSubscription("govori_prof:monthly", DateTime.UtcNow.AddYears(10))], []);
+
+    public void Set(Guid userId, StoreCustomer customer) => _customers[userId] = customer;
+
+    public Task<StoreCustomer> GetCustomerAsync(Guid userId, CancellationToken ct) =>
+        Task.FromResult(_customers.GetValueOrDefault(userId, Unlimited));
 }
 
 public sealed class SynthesisGate

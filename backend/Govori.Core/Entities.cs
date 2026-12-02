@@ -7,6 +7,30 @@ public class User
     public Guid Id { get; set; }
     public string AppleSub { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>The store product of the active subscription, as last read from the store; null without one.</summary>
+    public string? PlanProduct { get; set; }
+    public DateTime? PlanExpiresAt { get; set; }
+
+    /// <summary>The month (yyyymm) <see cref="UsedThisMonth"/> counts.</summary>
+    public int UsageMonth { get; set; }
+    public int UsedThisMonth { get; set; }
+
+    /// <summary>Free recordings used; never given back, even when the attempt is deleted.</summary>
+    public int FreeUsed { get; set; }
+
+    /// <summary>Recordings bought in packs and not yet used. They don't expire.</summary>
+    public int ExtraRecordings { get; set; }
+}
+
+/// <summary>A pack purchase already credited, so reading the store again never credits it twice.</summary>
+public class CreditPurchase
+{
+    public string TransactionId { get; set; } = "";
+    public Guid UserId { get; set; }
+    public string ProductId { get; set; } = "";
+    public int Recordings { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class Category

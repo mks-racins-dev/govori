@@ -121,6 +121,31 @@ namespace Govori.Infrastructure.Migrations
                     b.ToTable("Categories");
                 });
 
+            modelBuilder.Entity("Govori.Core.CreditPurchase", b =>
+                {
+                    b.Property<string>("TransactionId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProductId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Recordings")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("CreditPurchases");
+                });
+
             modelBuilder.Entity("Govori.Core.Evaluation", b =>
                 {
                     b.Property<Guid>("AttemptId")
@@ -227,6 +252,24 @@ namespace Govori.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ExtraRecordings")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FreeUsed")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PlanExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PlanProduct")
+                        .HasColumnType("text");
+
+                    b.Property<int>("UsageMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UsedThisMonth")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AppleSub")
@@ -244,6 +287,15 @@ namespace Govori.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Topic");
+                });
+
+            modelBuilder.Entity("Govori.Core.CreditPurchase", b =>
+                {
+                    b.HasOne("Govori.Core.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Govori.Core.Evaluation", b =>

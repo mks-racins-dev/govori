@@ -9,14 +9,16 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://govori-production.up.railway.app",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "134020111504-at7ccerg28e36q18r159mstcdrmqddd4.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "134020111504-at7ccerg28e36q18r159mstcdrmqddd4.apps.googleusercontent.com",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_CQjXSgCyTNiDjCWiYZDgkGSJEwh"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://govori-production.up.railway.app",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "134020111504-at7ccerg28e36q18r159mstcdrmqddd4.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "134020111504-at7ccerg28e36q18r159mstcdrmqddd4.apps.googleusercontent.com",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_CQjXSgCyTNiDjCWiYZDgkGSJEwh"
       }
     }
   },
