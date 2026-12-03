@@ -123,8 +123,21 @@ public static partial class Engagement
         // Latin look-alikes are folded to Cyrillic, so "xyй" is caught as "хуй".
         var folded = new string(key.Select(c => c switch
         {
-            'a' => 'а', 'e' => 'е', 'o' => 'о', 'p' => 'р', 'c' => 'с', 'x' => 'х', 'y' => 'у', 'k' => 'к', 'm' => 'м',
-            't' => 'т', 'b' => 'в', 'h' => 'н', '3' => 'з', '0' => 'о', _ => c,
+            'a' => 'а',
+            'e' => 'е',
+            'o' => 'о',
+            'p' => 'р',
+            'c' => 'с',
+            'x' => 'х',
+            'y' => 'у',
+            'k' => 'к',
+            'm' => 'м',
+            't' => 'т',
+            'b' => 'в',
+            'h' => 'н',
+            '3' => 'з',
+            '0' => 'о',
+            _ => c,
         }).ToArray());
         return Banned.Any(b => key.Contains(b) || folded.Contains(b)) ? "banned" : null;
     }
