@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -8,6 +8,8 @@ import { ChevronIcon, TrashIcon } from '@/components/icons';
 import { Badge, Button, Card, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, Criterion, Evaluation, Metrics, RubricKey, SubScores, TechniqueAdvice } from '@/lib/api';
+import { isOutOfRecordings, useBilling } from '@/lib/billing';
+import { dailyKey, leagueKey, levelsKey } from '@/lib/engagement';
 import { formatDate } from '@/lib/format';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
@@ -42,6 +44,16 @@ export default function AttemptScreen() {
     ]);
 
   const data = attempt.data;
+  const billing = useBilling();
+
+  // A finished evaluation changes the day's table, levels and league points.
+  const done = data?.status === 'Done';
+  useEffect(() => {
+    if (!done) return;
+    queryClient.invalidateQueries({ queryKey: dailyKey });
+    queryClient.invalidateQueries({ queryKey: levelsKey });
+    queryClient.invalidateQueries({ queryKey: leagueKey });
+  }, [done, queryClient]);
   // No delete while the report is being made: the worker is still writing it.
   const header = (
     <Header
@@ -149,7 +161,22 @@ export default function AttemptScreen() {
         </Card>
       )}
 
-      <Button label={t.result.again} onPress={() => router.replace('/topic')} />
+      {isOutOfRecordings(billing.data) && data.status !== 'Failed' ? (
+        <Card style={styles.upsell}>
+          <Text style={type.heading}>{billing.data!.plan ? t.billing.limitTitle : t.billing.freeUsedTitle}</Text>
+          <Text style={[type.body, { color: '#3A3A3C' }]}>
+            {billing.data!.plan
+              ? fmt(t.billing.limitText, { date: formatDate(billing.data!.resetsAt) })
+              : t.billing.freeUsedText}
+          </Text>
+          <Button
+            label={t.billing.continueCta}
+            onPress={() => router.push({ pathname: '/paywall', params: { reason: billing.data!.plan ? 'limit' : 'free' } })}
+          />
+        </Card>
+      ) : (
+        <Button label={t.result.again} onPress={() => router.replace('/topic')} />
+      )}
     </Screen>
   );
 }
@@ -476,6 +503,7 @@ function Transcript({ text, fillers }: { text: string; fillers: string[] }) {
 }
 
 const styles = StyleSheet.create({
+  upsell: { backgroundColor: colors.accentTint, gap: spacing(1.5) },
   criterion: { gap: 6, paddingVertical: spacing(1.75) },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   criterionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

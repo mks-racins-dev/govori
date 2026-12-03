@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArrowIcon } from '@/components/icons';
-import { Card, Screen } from '@/components/ui';
-import { t } from '@/i18n/ru';
-import { api, PRIVACY_URL, RubricKey, SUPPORT_URL } from '@/lib/api';
+import { Button, Card, Screen } from '@/components/ui';
+import { fmt, t } from '@/i18n/ru';
+import { api, BillingStatus, PRIVACY_URL, RubricKey, SUPPORT_URL } from '@/lib/api';
+import { MANAGE_URL, PlanId, useBilling } from '@/lib/billing';
+import { formatDate } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { colors, fonts, spacing, type } from '@/theme';
 
@@ -13,6 +16,7 @@ export default function Profile() {
   const session = useSession();
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const billing = useBilling();
 
   const signOut = async () => {
     await session.signOut();
@@ -54,15 +58,71 @@ export default function Profile() {
         <Text style={[type.body, { color: 'rgba(255,255,255,0.7)' }]}>{t.profile.streak}</Text>
       </Card>
 
+      {billing.data?.enabled && <SubscriptionCard status={billing.data} />}
+
       {d?.criteria && <CriteriaCard criteria={d.criteria} />}
 
       <Card style={{ paddingVertical: spacing(0.5) }}>
+        <Row
+          label={d?.nickname ? fmt(t.nickname.profileRow, { name: d.nickname }) : t.nickname.profileRowEmpty}
+          onPress={() => router.push('/nickname')}
+        />
         <Row label={t.profile.support} onPress={() => WebBrowser.openBrowserAsync(SUPPORT_URL)} />
         <Row label={t.profile.privacy} onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
         <Row label={t.profile.signOut} onPress={signOut} />
         <Row label={t.profile.deleteAccount} onPress={deleteAccount} danger last />
       </Card>
     </Screen>
+  );
+}
+
+/** What the user may still record this month, and where to buy more or manage the subscription. */
+function SubscriptionCard({ status }: { status: BillingStatus }) {
+  const planName = status.plan ? t.billing.plans[status.plan as PlanId] ?? status.plan : t.billing.noPlan;
+  return (
+    <Card style={{ gap: spacing(1.5) }}>
+      <View style={styles.subHead}>
+        <Text style={type.overline}>{t.billing.profileTitle}</Text>
+        <View style={styles.planPill}>
+          <Text style={styles.planPillText}>{planName}</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing(1) }}>
+        <Text style={type.display}>{status.remaining}</Text>
+        <Text style={type.small}>{t.billing.left}</Text>
+      </View>
+      {status.monthlyLimit != null && (
+        <>
+          <View style={styles.critTrack}>
+            <View
+              style={[styles.critFill, { width: `${Math.min(status.usedThisMonth / status.monthlyLimit, 1) * 100}%` }]}
+            />
+          </View>
+          <Text style={type.small}>
+            {fmt(t.billing.usage, {
+              used: status.usedThisMonth,
+              limit: status.monthlyLimit,
+              date: formatDate(status.resetsAt),
+            })}
+          </Text>
+        </>
+      )}
+      {status.extraRecordings > 0 && <Text style={type.small}>{fmt(t.billing.extra, { n: status.extraRecordings })}</Text>}
+      {status.planExpiresAt && new Date(status.planExpiresAt).getFullYear() < 9000 && (
+        <Text style={type.small}>{fmt(t.billing.renews, { date: formatDate(status.planExpiresAt) })}</Text>
+      )}
+      <Button
+        small
+        variant={status.plan ? 'outline' : 'primary'}
+        label={status.plan ? t.billing.changePlan : t.billing.choosePlan}
+        onPress={() => router.push('/paywall')}
+      />
+      {status.plan && Platform.OS !== 'web' && (
+        <Pressable onPress={() => Linking.openURL(MANAGE_URL)} hitSlop={8}>
+          <Text style={[type.small, { textAlign: 'center', textDecorationLine: 'underline' }]}>{t.billing.manage}</Text>
+        </Pressable>
+      )}
+    </Card>
   );
 }
 
@@ -117,6 +177,9 @@ const styles = StyleSheet.create({
   statsCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(3) },
   vline: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.line },
   streak: { backgroundColor: colors.ink, gap: 2 },
+  subHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  planPill: { backgroundColor: colors.accentTint, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  planPillText: { fontFamily: fonts.semibold, fontSize: 12, color: '#1F3F9E' },
   critRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5) },
   critLabel: { width: 112, color: colors.ink },
   critTrack: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.fill, overflow: 'hidden' },

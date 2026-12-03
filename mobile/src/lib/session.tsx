@@ -54,6 +54,7 @@ type Session = {
   ready: boolean;
   signedIn: boolean;
   signInWithApple: () => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   signInDev: () => Promise<void>;
   signInWithPassword: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -79,6 +80,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
       if (!credential.identityToken) throw new Error('No identity token');
       const { token } = await api.appleLogin(credential.identityToken);
+      await saveToken(token);
+      setSignedIn(true);
+    },
+    async signInWithGoogle() {
+      // Loaded lazily: the native module only exists in Android/iOS builds, not on web.
+      const { GoogleSignin, isSuccessResponse } = require('@react-native-google-signin/google-signin');
+      GoogleSignin.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID });
+      await GoogleSignin.hasPlayServices();
+      const response = await GoogleSignin.signIn();
+      if (!isSuccessResponse(response)) throw Object.assign(new Error('Cancelled'), { code: 'ERR_REQUEST_CANCELED' });
+      if (!response.data.idToken) throw new Error('No identity token');
+      const { token } = await api.googleLogin(response.data.idToken);
       await saveToken(token);
       setSignedIn(true);
     },

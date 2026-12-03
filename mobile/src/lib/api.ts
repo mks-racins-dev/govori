@@ -135,6 +135,71 @@ export type Me = {
   streakDays: number;
   /** Average points (0–2) per criterion over recent attempts; null before any rubric-scored attempt. */
   criteria: Partial<Record<RubricKey, number>> | null;
+  /** Public name in rankings; null until chosen. */
+  nickname: string | null;
+  showInRankings: boolean;
+};
+
+/** The day's shared topic, the user's place, and the leaderboard (only users with a nickname are listed). */
+export type Daily = {
+  date: string;
+  endsAt: string;
+  topic: Topic;
+  participants: number;
+  average: number | null;
+  /** How many participants got each score, 1 to 10. */
+  distribution: number[];
+  mine: { score: number; rank: number; betterThanPercent: number } | null;
+  leaders: { rank: number; nickname: string; score: number; isMe: boolean }[];
+  me: { rank: number; nickname: string; score: number; isMe: boolean } | null;
+};
+
+export type LevelState = 'passed' | 'current' | 'locked';
+export type Levels = {
+  passed: number;
+  total: number;
+  chapters: {
+    id: string;
+    title: string;
+    description: string;
+    levels: { id: string; number: number; title: string; hint: string; required: number; progress: number; state: LevelState }[];
+  }[];
+};
+
+/** This week's league group. `needsNickname`: the user has no nickname or stays out of rankings. */
+export type League = {
+  needsNickname: boolean;
+  weekStart: string;
+  endsAt: string;
+  tier: number;
+  tierName: string;
+  tiers: string[];
+  rating: number;
+  ratingChange: number;
+  rank: number;
+  groupSize: number;
+  promoted: number;
+  demoted: number;
+  members: { rank: number; nickname: string; points: number; isMe: boolean }[];
+};
+
+export type NicknameCheck = { available: boolean; problem: 'format' | 'banned' | 'taken' | null };
+
+/**
+ * What the user may record. `enabled` is false when the server checks no subscriptions: then nothing is limited.
+ * `remaining` counts the month's subscription quota left, bought packs and the free recording.
+ */
+export type BillingStatus = {
+  enabled: boolean;
+  userId: string;
+  plan: string | null;
+  planExpiresAt: string | null;
+  monthlyLimit: number | null;
+  usedThisMonth: number;
+  extraRecordings: number;
+  freeLeft: number;
+  remaining: number;
+  resetsAt: string;
 };
 
 export class ApiError extends Error {
@@ -163,6 +228,8 @@ export const api = {
     request<{ token: string }>('/auth/dev', { method: 'POST', body: JSON.stringify({ deviceId }) }),
   passwordLogin: (username: string, password: string) =>
     request<{ token: string }>('/auth/password', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  googleLogin: (idToken: string) =>
+    request<{ token: string }>('/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) }),
   appleLogin: (identityToken: string) =>
     request<{ token: string }>('/auth/apple', { method: 'POST', body: JSON.stringify({ identityToken }) }),
 
@@ -212,6 +279,14 @@ export const api = {
   },
 
   me: () => request<Me>('/me'),
+  billing: () => request<BillingStatus>('/billing'),
+  daily: () => request<Daily>('/daily'),
+  levels: () => request<Levels>('/levels'),
+  league: () => request<League>('/league'),
+  checkNickname: (value: string) => request<NicknameCheck>(`/me/nickname/check?value=${encodeURIComponent(value)}`),
+  setNickname: (nickname: string, showInRankings: boolean) =>
+    request<void>('/me/nickname', { method: 'PUT', body: JSON.stringify({ nickname, showInRankings }) }),
+  syncBilling: () => request<BillingStatus>('/billing/sync', { method: 'POST' }),
   setHiddenCategories: (categories: string[]) =>
     request<void>('/me/hidden-categories', { method: 'PUT', body: JSON.stringify({ categories }) }),
   deleteAccount: () => request<void>('/me', { method: 'DELETE' }),

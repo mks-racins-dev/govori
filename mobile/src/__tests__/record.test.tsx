@@ -40,6 +40,7 @@ jest.mock('@/lib/api', () => ({
 }));
 
 // Keep the visual components out of the way: the test only cares about behaviour.
+jest.mock('@/lib/billing', () => ({ billingKey: ['billing'] }));
 jest.mock('@/components/countdown-ring', () => ({ CountdownRing: ({ children }: any) => children }));
 jest.mock('@/components/waveform', () => ({ Waveform: () => null, dbToLevel: () => 0.5 }));
 jest.mock('@/components/ui', () => {

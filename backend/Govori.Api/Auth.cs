@@ -48,9 +48,35 @@ public class AppleTokenValidator(IConfiguration config)
     }
 }
 
+/// <summary>Validates Google Sign-In ID tokens against Google's published keys.</summary>
+public class GoogleTokenValidator(IConfiguration config)
+{
+    private readonly ConfigurationManager<OpenIdConnectConfiguration> _google = new(
+        "https://accounts.google.com/.well-known/openid-configuration",
+        new OpenIdConnectConfigurationRetriever(),
+        new HttpDocumentRetriever());
+
+    public async Task<string> ValidateAsync(string idToken, CancellationToken ct)
+    {
+        // The app requests the token for the Web client ID, so that is the audience. Comma-separated to allow several.
+        var audiences = (config["Google:ClientIds"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (audiences.Length == 0) throw new SecurityTokenException("Google sign-in is not configured");
+        var oidc = await _google.GetConfigurationAsync(ct);
+        var result = await new JwtSecurityTokenHandler { MapInboundClaims = false }.ValidateTokenAsync(idToken, new TokenValidationParameters
+        {
+            ValidIssuers = ["https://accounts.google.com", "accounts.google.com"],
+            ValidAudiences = audiences,
+            IssuerSigningKeys = oidc.SigningKeys,
+        });
+        if (!result.IsValid) throw new SecurityTokenException("Invalid Google token", result.Exception);
+        return (string)result.Claims[JwtRegisteredClaimNames.Sub];
+    }
+}
+
 public static class AuthEndpoints
 {
     public record AppleLogin(string IdentityToken);
+    public record GoogleLogin(string IdToken);
     public record DevLogin(string DeviceId);
     public record PasswordLogin(string Username, string Password);
     public record AuthResponse(string Token);
@@ -64,6 +90,16 @@ public static class AuthEndpoints
             catch (SecurityTokenException) { return Results.Unauthorized(); }
 
             var user = await FindOrCreate(db, "apple:" + sub, ct);
+            return Results.Ok(new AuthResponse(tokens.Issue(user.Id)));
+        });
+
+        app.MapPost("/auth/google", async (GoogleLogin body, GoogleTokenValidator google, GovoriDbContext db, TokenService tokens, CancellationToken ct) =>
+        {
+            string sub;
+            try { sub = await google.ValidateAsync(body.IdToken, ct); }
+            catch (SecurityTokenException) { return Results.Unauthorized(); }
+
+            var user = await FindOrCreate(db, "google:" + sub, ct);
             return Results.Ok(new AuthResponse(tokens.Issue(user.Id)));
         });
 

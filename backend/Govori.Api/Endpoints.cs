@@ -20,7 +20,8 @@ public static class Endpoints
         string? Transcript, string? FailureReason, EvaluationResult? Evaluation, SpeechMetrics? Metrics,
         string? ReviewText, bool HasReviewAudio);
     /// <param name="Criteria">Average points (0–2) per rubric criterion over the last rubric-scored attempts; null before any.</param>
-    public record MeDto(int Attempts, double? AverageScore, int? BestScore, int StreakDays, Dictionary<string, double>? Criteria);
+    public record MeDto(int Attempts, double? AverageScore, int? BestScore, int StreakDays, Dictionary<string, double>? Criteria,
+        string? Nickname = null, bool ShowInRankings = true);
     private const int CriteriaWindow = 10;
 
     /// <param name="Hidden">The user turned this category off.</param>
@@ -106,14 +107,14 @@ public static class Endpoints
 
     private static readonly System.Linq.Expressions.Expression<Func<Topic, TopicDto>> ToDto =
         t => new TopicDto(t.Id, t.Text, t.Category!.Name, t.Genre, t.Technique, t.Hint, t.Difficulty);
-    private static readonly Func<Topic, TopicDto> ToDtoCompiled = ToDto.Compile();
+    internal static readonly Func<Topic, TopicDto> ToDtoCompiled = ToDto.Compile();
 
     public static void MapAttemptEndpoints(this WebApplication app)
     {
         var g = app.MapGroup("/attempts").RequireAuthorization();
 
         g.MapPost("/", async (HttpRequest req, ClaimsPrincipal user, GovoriDbContext db, IAudioStorage storage,
-            ILogger<AttemptLog> log, CancellationToken ct) =>
+            BillingService billing, ILogger<AttemptLog> log, CancellationToken ct) =>
         {
             var userId = user.UserId();
             if (!req.HasFormContentType)
@@ -131,6 +132,9 @@ public static class Endpoints
             var since = DateTime.UtcNow.AddDays(-1);
             if (await db.Attempts.CountAsync(a => a.UserId == userId && a.CreatedAt > since, ct) >= DailyAttemptLimit)
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            // No recordings left: the app opens the paywall. Charged last, once the upload is known to be valid.
+            if (!await billing.TryChargeAsync(userId, ct))
+                return Results.StatusCode(StatusCodes.Status402PaymentRequired);
 
             var attempt = new Attempt
             {
@@ -286,6 +290,8 @@ public static class Endpoints
         g.MapGet("/", async (ClaimsPrincipal user, GovoriDbContext db) =>
         {
             var userId = user.UserId();
+            var profile = await db.Users.Where(u => u.Id == userId)
+                .Select(u => new { u.Nickname, u.ShowInRankings }).FirstOrDefaultAsync();
             var scores = await db.Evaluations.Where(e => db.Attempts.Any(a => a.Id == e.AttemptId && a.UserId == userId))
                 .Select(e => e.Score).ToListAsync();
             var days = await db.Attempts.Where(a => a.UserId == userId)
@@ -304,7 +310,9 @@ public static class Endpoints
                 scores.Count == 0 ? null : Math.Round(scores.Average(), 1),
                 scores.Count == 0 ? null : scores.Max(),
                 StreakDays(days),
-                criteria);
+                criteria,
+                profile?.Nickname,
+                profile?.ShowInRankings ?? true);
         });
 
         // Replaces the set of categories the user turned off. At least one active category must stay on.

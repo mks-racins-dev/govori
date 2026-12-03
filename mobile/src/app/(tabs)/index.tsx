@@ -10,6 +10,7 @@ import { DiscArt, MicArt } from '@/components/icons';
 import { Badge, Button, Muted, SectionTitle } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api } from '@/lib/api';
+import { recordDaily, timeLeft, useDaily, useLeague, useLevels } from '@/lib/engagement';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
 
@@ -19,6 +20,9 @@ export default function Home() {
   const allCategories = useCategories(undefined, { includeHidden: true });
   const [filterOpen, setFilterOpen] = useState(false);
   const genres = useQuery({ queryKey: ['genres'], queryFn: api.genres });
+  const daily = useDaily();
+  const levels = useLevels();
+  const league = useLeague();
 
   const start = (params?: { category?: string; genre?: string }) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -35,13 +39,65 @@ export default function Home() {
         refreshControl={
           <RefreshControl
             refreshing={me.isRefetching}
-            onRefresh={() => me.refetch()}
+            onRefresh={() => {
+              me.refetch();
+              daily.refetch();
+              levels.refetch();
+              league.refetch();
+            }}
           />
         }>
         <View style={styles.top}>
           <Text style={type.overline}>{today}</Text>
           <Text style={type.display}>{t.home.hello}</Text>
           {!!me.data?.streakDays && <Muted>🔥 {fmt(t.home.streak, { n: me.data.streakDays })}</Muted>}
+        </View>
+
+        {daily.data && (
+          <Pressable
+            onPress={() => router.push('/daily')}
+            style={({ pressed }) => [styles.daily, pressed && { opacity: 0.92 }]}
+            accessibilityRole="button">
+            <View style={styles.dailyMeta}>
+              <Text style={styles.dailyLabel}>{t.daily.title}</Text>
+              <Text style={styles.dailyLabel}>{fmt(t.daily.endsIn, timeLeft(daily.data.endsAt))}</Text>
+            </View>
+            <Text style={styles.dailyTopic}>{daily.data.topic.text}</Text>
+            <View style={styles.dailyFoot}>
+              <Text style={styles.dailyNote}>
+                {daily.data.mine
+                  ? fmt(t.daily.homeDone, { score: daily.data.mine.score, rank: daily.data.mine.rank })
+                  : fmt(t.daily.participants, { n: daily.data.participants })}
+              </Text>
+              {!daily.data.mine && (
+                <Pressable style={styles.dailyButton} onPress={() => recordDaily(daily.data!.topic)} hitSlop={6}>
+                  <Text style={styles.dailyButtonText}>{t.daily.record}</Text>
+                </Pressable>
+              )}
+            </View>
+          </Pressable>
+        )}
+
+        <View style={styles.pair}>
+          <Pressable style={({ pressed }) => [styles.mini, pressed && { opacity: 0.85 }]} onPress={() => router.push('/levels')}>
+            <Text style={type.overline}>{t.levels.homeTitle}</Text>
+            <Text style={type.heading}>
+              {levels.data
+                ? fmt(t.levels.homeText, { n: Math.min(levels.data.passed + 1, levels.data.total), total: levels.data.total })
+                : '…'}
+            </Text>
+            <View style={styles.miniTrack}>
+              <View style={[styles.miniFill, { width: `${levels.data ? (levels.data.passed / levels.data.total) * 100 : 0}%` }]} />
+            </View>
+          </Pressable>
+          <Pressable style={({ pressed }) => [styles.mini, pressed && { opacity: 0.85 }]} onPress={() => router.push('/league')}>
+            <Text style={type.overline}>{t.league.homeTitle}</Text>
+            <Text style={type.heading} numberOfLines={2}>
+              {league.data && !league.data.needsNickname
+                ? fmt(t.league.homeText, { name: t.league.tiersShort[league.data.tier], rank: league.data.rank })
+                : t.league.homeNoNick}
+            </Text>
+          </Pressable>
         </View>
 
         <SectionTitle>{t.home.featured}</SectionTitle>
@@ -136,6 +192,18 @@ const styles = StyleSheet.create({
     minHeight: 180,
     ...shadow,
   },
+  daily: { backgroundColor: colors.ink, borderRadius: radius.card, padding: spacing(2.5), gap: spacing(1.5) },
+  dailyMeta: { flexDirection: 'row', justifyContent: 'space-between' },
+  dailyLabel: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.faint },
+  dailyTopic: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.5, color: colors.white },
+  dailyFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing(1) },
+  dailyNote: { ...type.small, color: colors.faint, flex: 1 },
+  dailyButton: { backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: spacing(2), height: 40, justifyContent: 'center' },
+  dailyButtonText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
+  pair: { flexDirection: 'row', gap: spacing(1.5) },
+  mini: { flex: 1, backgroundColor: colors.card, borderRadius: radius.tile, padding: spacing(2), gap: spacing(0.75), ...shadow },
+  miniTrack: { height: 4, borderRadius: 2, backgroundColor: colors.fill, overflow: 'hidden', marginTop: spacing(0.5) },
+  miniFill: { height: 4, borderRadius: 2, backgroundColor: colors.ink },
   featuredArt: { width: '36%', backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   featuredBody: { flex: 1, padding: spacing(2) },
   carouselWrap: { marginHorizontal: -spacing(2.5) },

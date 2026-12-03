@@ -1,7 +1,7 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { MicArt } from '@/components/icons';
 import { Button, Card, Screen } from '@/components/ui';
@@ -78,10 +78,18 @@ export default function Onboarding() {
           />
         </View>
       )}
+      {Platform.OS === 'android' && (
+        <Button
+          label={t.onboarding.google}
+          disabled={!agreed}
+          loading={busy}
+          onPress={() => run(session.signInWithGoogle)}
+        />
+      )}
       {__DEV__ && (
         <Button
           label={t.onboarding.devLogin}
-          variant={appleAvailable ? 'outline' : 'primary'}
+          variant={appleAvailable || Platform.OS === 'android' ? 'outline' : 'primary'}
           disabled={!agreed}
           loading={busy}
           onPress={() => run(session.signInDev)}

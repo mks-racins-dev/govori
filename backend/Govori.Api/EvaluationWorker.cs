@@ -112,10 +112,11 @@ public class EvaluationWorker(IServiceScopeFactory scopes, ILogger<EvaluationWor
                 .EvaluateAsync(new EvaluationRequest(attempt.Topic!.Text, attempt.Transcript, metrics, previous, recent), ct);
 
             var json = JsonSerializer.Serialize(new StoredEvaluation(result, metrics), Json);
+            var fillers = metrics.FillerWords.Values.Sum();
             if (attempt.Evaluation is null)
-                db.Evaluations.Add(new Evaluation { AttemptId = attempt.Id, Score = result.Score, Json = json });
+                db.Evaluations.Add(new Evaluation { AttemptId = attempt.Id, Score = result.Score, FillerCount = fillers, Json = json });
             else
-                (attempt.Evaluation.Score, attempt.Evaluation.Json) = (result.Score, json);
+                (attempt.Evaluation.Score, attempt.Evaluation.FillerCount, attempt.Evaluation.Json) = (result.Score, fillers, json);
 
             // The text is voiced later, only if the user presses play (see the review-audio endpoint).
             attempt.ReviewText = review ?? ReviewScript.Build(result, previous);
@@ -129,5 +130,18 @@ public class EvaluationWorker(IServiceScopeFactory scopes, ILogger<EvaluationWor
         }
 
         await db.SaveChangesAsync(ct);
+
+        // A scored recording puts the user in this week's league, even if they haven't opened it yet.
+        if (attempt.Status == AttemptStatus.Done)
+        {
+            try
+            {
+                await sp.GetRequiredService<EngagementService>().JoinAsync(attempt.UserId, Engagement.WeekStart(attempt.CreatedAt), ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning(ex, "Could not add {UserId} to the league", attempt.UserId);
+            }
+        }
     }
 }
