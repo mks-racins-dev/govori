@@ -19,6 +19,9 @@ public class User
     /// <summary>Free recordings used; never given back, even when the attempt is deleted.</summary>
     public int FreeUsed { get; set; }
 
+    /// <summary>The account existed while the app was paid: recordings are free for good (<see cref="Billing.FounderPlan"/>).</summary>
+    public bool IsFounder { get; set; }
+
     /// <summary>Recordings bought in packs and not yet used. They don't expire.</summary>
     public int ExtraRecordings { get; set; }
 

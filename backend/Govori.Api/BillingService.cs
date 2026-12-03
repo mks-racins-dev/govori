@@ -16,8 +16,24 @@ public record BillingStatus(
 /// after a purchase (the app asks for a sync) and when the stored subscription has run out (a renewal or a
 /// cancellation), so no webhook is needed.
 /// </summary>
-public class BillingService(GovoriDbContext db, ILogger<BillingService> log, IStoreBilling? store = null)
+public class BillingService(GovoriDbContext db, ILogger<BillingService> log, IConfiguration config, IStoreBilling? store = null)
 {
+    /// <summary>Accounts created before this moment bought the paid app and are founders. Set it to when the app
+    /// became free; the migration that added founders also marks every account that existed then.</summary>
+    private readonly DateTime? _foundersBefore = DateTime.TryParse(config["Billing:FoundersBefore"],
+        System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+
+    private bool IsFounder(User u) => u.IsFounder || u.CreatedAt < _foundersBefore;
+
+    /// <summary>The plan that counts now and its monthly quota: founder, an active subscription, or none.</summary>
+    private (string? Plan, int? Limit) ActivePlan(User u, DateTime now)
+    {
+        if (IsFounder(u)) return (Billing.FounderPlan, Billing.MonthlyLimit(Billing.FounderPlan));
+        var product = u.PlanExpiresAt > now ? u.PlanProduct : null;
+        return (product, Billing.MonthlyLimit(product));
+    }
+
     /// <summary>Stored for a subscription the store gives no expiry for.</summary>
     private static readonly DateTime Forever = new(9999, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -80,23 +96,22 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ISt
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var now = DateTime.UtcNow;
         // No active plan stored: the store is asked first, which also catches a purchase whose sync from the
-        // app never arrived.
-        if (user.PlanExpiresAt is not { } expires || expires <= now)
+        // app never arrived. Founders need no store.
+        if (!IsFounder(user) && (user.PlanExpiresAt is not { } expires || expires <= now))
         {
             await TrySyncAsync(userId, ct);
             user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         }
 
         var month = Billing.Month(now);
-        if (Billing.MonthlyLimit(user.PlanProduct) is { } limit && user.PlanExpiresAt > now)
+        if (ActivePlan(user, now).Limit is { } limit)
         {
-            var plan = user.PlanProduct;
             var taken = await db.Users
-                .Where(u => u.Id == userId && u.PlanProduct == plan && u.UsageMonth != month)
+                .Where(u => u.Id == userId && u.UsageMonth != month)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.UsageMonth, month).SetProperty(u => u.UsedThisMonth, 1), ct);
             if (taken == 0)
                 taken = await db.Users
-                    .Where(u => u.Id == userId && u.PlanProduct == plan && u.UsageMonth == month && u.UsedThisMonth < limit)
+                    .Where(u => u.Id == userId && u.UsageMonth == month && u.UsedThisMonth < limit)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.UsedThisMonth, u => u.UsedThisMonth + 1), ct);
             if (taken > 0) return true;
         }
@@ -125,12 +140,12 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ISt
     private BillingStatus ToStatus(User u)
     {
         var now = DateTime.UtcNow;
-        var active = u.PlanExpiresAt > now ? u.PlanProduct : null;
-        var limit = Billing.MonthlyLimit(active);
+        var (active, limit) = ActivePlan(u, now);
         var used = u.UsageMonth == Billing.Month(now) ? u.UsedThisMonth : 0;
         var freeLeft = Math.Max(Billing.FreeRecordings - u.FreeUsed, 0);
         var remaining = Math.Max((limit ?? 0) - used, 0) + u.ExtraRecordings + freeLeft;
-        return new BillingStatus(Enabled, u.Id, active, active is null ? null : u.PlanExpiresAt, limit, used,
+        var expires = active is null || active == Billing.FounderPlan ? null : u.PlanExpiresAt;
+        return new BillingStatus(Enabled, u.Id, active, expires, limit, used,
             u.ExtraRecordings, freeLeft, remaining, Billing.NextMonthStart(now));
     }
 }

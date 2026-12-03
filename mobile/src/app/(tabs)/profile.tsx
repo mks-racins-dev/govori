@@ -78,7 +78,10 @@ export default function Profile() {
 
 /** What the user may still record this month, and where to buy more or manage the subscription. */
 function SubscriptionCard({ status }: { status: BillingStatus }) {
-  const planName = status.plan ? t.billing.plans[status.plan as PlanId] ?? status.plan : t.billing.noPlan;
+  const founder = status.plan === 'founder';
+  const planName = founder ? t.billing.founder
+    : status.plan ? t.billing.plans[status.plan as PlanId] ?? status.plan
+    : t.billing.noPlan;
   return (
     <Card style={{ gap: spacing(1.5) }}>
       <View style={styles.subHead}>
@@ -107,6 +110,7 @@ function SubscriptionCard({ status }: { status: BillingStatus }) {
           </Text>
         </>
       )}
+      {founder && <Text style={type.small}>{t.billing.founderNote}</Text>}
       {status.extraRecordings > 0 && <Text style={type.small}>{fmt(t.billing.extra, { n: status.extraRecordings })}</Text>}
       {status.planExpiresAt && new Date(status.planExpiresAt).getFullYear() < 9000 && (
         <Text style={type.small}>{fmt(t.billing.renews, { date: formatDate(status.planExpiresAt) })}</Text>
@@ -114,10 +118,10 @@ function SubscriptionCard({ status }: { status: BillingStatus }) {
       <Button
         small
         variant={status.plan ? 'outline' : 'primary'}
-        label={status.plan ? t.billing.changePlan : t.billing.choosePlan}
+        label={founder ? t.billing.buyMore : status.plan ? t.billing.changePlan : t.billing.choosePlan}
         onPress={() => router.push('/paywall')}
       />
-      {status.plan && Platform.OS !== 'web' && (
+      {status.plan && !founder && Platform.OS !== 'web' && (
         <Pressable onPress={() => Linking.openURL(MANAGE_URL)} hitSlop={8}>
           <Text style={[type.small, { textAlign: 'center', textDecorationLine: 'underline' }]}>{t.billing.manage}</Text>
         </Pressable>

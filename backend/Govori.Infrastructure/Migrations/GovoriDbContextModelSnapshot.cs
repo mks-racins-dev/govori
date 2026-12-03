@@ -302,6 +302,9 @@ namespace Govori.Infrastructure.Migrations
                     b.Property<int>("FreeUsed")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsFounder")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Nickname")
                         .HasColumnType("text");
 
