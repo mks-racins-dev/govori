@@ -7,6 +7,7 @@ using Govori.Core;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Govori.E2ETests;
@@ -64,6 +65,14 @@ public sealed class ApiFixture : IAsyncLifetime
     }
 
     public HttpClient Anonymous() => _factory!.CreateClient();
+
+    /// <summary>Marks an account as created while the app was paid, as the Founders migration does.</summary>
+    public async Task MakeFounder(Guid userId)
+    {
+        using var scope = _factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Govori.Infrastructure.GovoriDbContext>();
+        await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsFounder, true));
+    }
 
     /// <summary>A client signed in as a fresh user (dev device login, as the app does before Sign in with Apple).</summary>
     public async Task<HttpClient> SignIn(string? deviceId = null)

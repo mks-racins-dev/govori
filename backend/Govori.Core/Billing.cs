@@ -19,7 +19,14 @@ public static class Billing
         ["govori_stand"] = 30,
         ["govori_ye"] = 30,
         ["govori_prof"] = 70,
+        [FounderPlan] = 70,
     };
+
+    /// <summary>
+    /// The plan of users who bought the app while it was paid: free for good, with the Pro quota. Not a store
+    /// product; it comes from <see cref="User.IsFounder"/> or the Billing:FoundersBefore setting.
+    /// </summary>
+    public const string FounderPlan = "founder";
 
     public static string ProductKey(string productId) => productId.Split(':')[0];
 

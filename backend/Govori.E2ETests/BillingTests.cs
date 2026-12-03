@@ -92,6 +92,24 @@ public class BillingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Founders_record_with_the_pro_quota_without_any_purchase()
+    {
+        var (http, userId) = await NewUser(Nothing);
+        await api.MakeFounder(userId);
+
+        var status = await Status(http);
+        Assert.Equal(Billing.FounderPlan, status.GetProperty("plan").GetString());
+        Assert.Equal(70, status.GetProperty("monthlyLimit").GetInt32());
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("planExpiresAt").ValueKind);
+
+        Assert.Equal(HttpStatusCode.OK, await Upload(http));
+        Assert.Equal(HttpStatusCode.OK, await Upload(http));
+        status = await Status(http);
+        Assert.Equal(2, status.GetProperty("usedThisMonth").GetInt32());
+        Assert.Equal(1, status.GetProperty("freeLeft").GetInt32()); // the quota is used before the free recording
+    }
+
+    [Fact]
     public void RevenueCat_answer_is_read()
     {
         var customer = RevenueCatBilling.Parse("""
