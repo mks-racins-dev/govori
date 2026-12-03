@@ -63,6 +63,10 @@ export default function Profile() {
       {d?.criteria && <CriteriaCard criteria={d.criteria} />}
 
       <Card style={{ paddingVertical: spacing(0.5) }}>
+        <Row
+          label={d?.nickname ? fmt(t.nickname.profileRow, { name: d.nickname }) : t.nickname.profileRowEmpty}
+          onPress={() => router.push('/nickname')}
+        />
         <Row label={t.profile.support} onPress={() => WebBrowser.openBrowserAsync(SUPPORT_URL)} />
         <Row label={t.profile.privacy} onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
         <Row label={t.profile.signOut} onPress={signOut} />

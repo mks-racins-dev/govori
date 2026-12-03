@@ -21,6 +21,36 @@ public class User
 
     /// <summary>Recordings bought in packs and not yet used. They don't expire.</summary>
     public int ExtraRecordings { get; set; }
+
+    /// <summary>The public name in rankings; null until the user picks one.</summary>
+    public string? Nickname { get; set; }
+
+    /// <summary><see cref="Engagement.NicknameKey"/> of the nickname, unique across users.</summary>
+    public string? NicknameKey { get; set; }
+
+    /// <summary>False when the user chose to stay out of the daily leaderboard and leagues.</summary>
+    public bool ShowInRankings { get; set; } = true;
+}
+
+/// <summary>The topic everyone gets on one UTC day. Stored, so it stays the same if topics change.</summary>
+public class DailyTopic
+{
+    public DateOnly Date { get; set; }
+    public int TopicId { get; set; }
+    public Topic? Topic { get; set; }
+}
+
+/// <summary>
+/// A user's place in one week's league: the tier they played in and their group of up to
+/// <see cref="Engagement.GroupSize"/>. Created when they first open the league or score in that week.
+/// </summary>
+public class LeagueMember
+{
+    public DateTime WeekStart { get; set; }
+    public Guid UserId { get; set; }
+    public int Tier { get; set; }
+    public int Group { get; set; }
+    public DateTime JoinedAt { get; set; }
 }
 
 /// <summary>A pack purchase already credited, so reading the store again never credits it twice.</summary>
@@ -117,5 +147,8 @@ public class Evaluation
 {
     public Guid AttemptId { get; set; }
     public int Score { get; set; }
+
+    /// <summary>Filler words said; breaks ties on the daily leaderboard. 0 on evaluations made before it was kept.</summary>
+    public int FillerCount { get; set; }
     public string Json { get; set; } = "";
 }

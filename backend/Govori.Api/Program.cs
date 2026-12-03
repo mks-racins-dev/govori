@@ -64,6 +64,7 @@ var revenueCatKey = config["RevenueCat:SecretKey"];
 if (!string.IsNullOrWhiteSpace(revenueCatKey))
     builder.Services.AddHttpClient<IStoreBilling, RevenueCatBilling>(http => new RevenueCatBilling(http, revenueCatKey));
 builder.Services.AddScoped<BillingService>();
+builder.Services.AddScoped<EngagementService>();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IContentProvider, DbContentProvider>();
@@ -115,6 +116,7 @@ app.MapTopicEndpoints();
 app.MapAttemptEndpoints();
 app.MapMeEndpoints();
 app.MapBillingEndpoints();
+app.MapEngagementEndpoints();
 
 app.Run();
 public partial class Program;

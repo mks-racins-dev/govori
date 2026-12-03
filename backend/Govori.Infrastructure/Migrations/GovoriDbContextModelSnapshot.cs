@@ -146,10 +146,28 @@ namespace Govori.Infrastructure.Migrations
                     b.ToTable("CreditPurchases");
                 });
 
+            modelBuilder.Entity("Govori.Core.DailyTopic", b =>
+                {
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("TopicId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Date");
+
+                    b.HasIndex("TopicId");
+
+                    b.ToTable("DailyTopics");
+                });
+
             modelBuilder.Entity("Govori.Core.Evaluation", b =>
                 {
                     b.Property<Guid>("AttemptId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("FillerCount")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Json")
                         .IsRequired()
@@ -176,6 +194,32 @@ namespace Govori.Infrastructure.Migrations
                     b.HasIndex("CategoryId");
 
                     b.ToTable("HiddenCategories");
+                });
+
+            modelBuilder.Entity("Govori.Core.LeagueMember", b =>
+                {
+                    b.Property<DateTime>("WeekStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Group")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Tier")
+                        .HasColumnType("integer");
+
+                    b.HasKey("WeekStart", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WeekStart", "Tier", "Group");
+
+                    b.ToTable("LeagueMembers");
                 });
 
             modelBuilder.Entity("Govori.Core.Topic", b =>
@@ -258,11 +302,20 @@ namespace Govori.Infrastructure.Migrations
                     b.Property<int>("FreeUsed")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Nickname")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NicknameKey")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("PlanExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PlanProduct")
                         .HasColumnType("text");
+
+                    b.Property<bool>("ShowInRankings")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("UsageMonth")
                         .HasColumnType("integer");
@@ -273,6 +326,9 @@ namespace Govori.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AppleSub")
+                        .IsUnique();
+
+                    b.HasIndex("NicknameKey")
                         .IsUnique();
 
                     b.ToTable("Users");
@@ -298,6 +354,17 @@ namespace Govori.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Govori.Core.DailyTopic", b =>
+                {
+                    b.HasOne("Govori.Core.Topic", "Topic")
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Topic");
+                });
+
             modelBuilder.Entity("Govori.Core.Evaluation", b =>
                 {
                     b.HasOne("Govori.Core.Attempt", null)
@@ -315,6 +382,15 @@ namespace Govori.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Govori.Core.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Govori.Core.LeagueMember", b =>
+                {
                     b.HasOne("Govori.Core.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

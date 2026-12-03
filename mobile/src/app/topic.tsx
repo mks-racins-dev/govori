@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { MicArt, ShuffleIcon } from '@/components/icons';
 import { Badge, Button, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
-import { api } from '@/lib/api';
+import { api, Topic } from '@/lib/api';
 import { isOutOfRecordings, useBilling } from '@/lib/billing';
 import { colors, radius, shadow, spacing, type } from '@/theme';
 
@@ -19,7 +19,9 @@ function prepSeconds(difficulty: number) {
 }
 
 export default function TopicScreen() {
-  const { category, genre } = useLocalSearchParams<{ category?: string; genre?: string }>();
+  const { category, genre, daily } = useLocalSearchParams<{ category?: string; genre?: string; daily?: string }>();
+  // The topic of the day comes in as a parameter: no random pick and no rerolls.
+  const fixed = useMemo(() => (daily ? (JSON.parse(daily) as Topic) : null), [daily]);
   const [rerolls, setRerolls] = useState(0);
   const [exclude, setExclude] = useState<number | undefined>();
   const [secondsLeft, setSecondsLeft] = useState(prepSeconds(1));
@@ -32,12 +34,16 @@ export default function TopicScreen() {
     if (blocked) router.replace({ pathname: '/paywall', params: { reason: billing.data!.plan ? 'limit' : 'free' } });
   }, [blocked, billing.data]);
 
-  const topic = useQuery({
+  const random = useQuery({
     queryKey: ['topic', category, genre, rerolls],
     queryFn: () => api.randomTopic(exclude, category, genre),
     staleTime: Infinity,
     gcTime: 0,
+    enabled: !fixed,
   });
+  const topic = fixed
+    ? ({ data: fixed, isPending: false, isError: false, refetch: random.refetch } as const)
+    : random;
 
   const start = () => {
     if (!topic.data) return;
@@ -109,7 +115,7 @@ export default function TopicScreen() {
             </View>
           </View>
 
-          {rerolls < MAX_REROLLS && (
+          {!fixed && rerolls < MAX_REROLLS && (
             <Pressable style={styles.reroll} onPress={reroll} hitSlop={8}>
               <ShuffleIcon size={18} color={colors.muted} />
               <Text style={[type.label, { fontSize: 14 }]}>

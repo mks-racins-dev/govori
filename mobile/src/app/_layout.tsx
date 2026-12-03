@@ -54,6 +54,10 @@ function Navigator() {
         <Stack.Screen name="record" options={{ gestureEnabled: false }} />
         <Stack.Screen name="attempt/[id]" />
         <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="nickname" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="daily" />
+        <Stack.Screen name="levels" />
+        <Stack.Screen name="league" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="onboarding" />

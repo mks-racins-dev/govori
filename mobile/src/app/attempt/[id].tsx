@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { Badge, Button, Card, Centered, Header, Muted, Screen } from '@/componen
 import { fmt, t } from '@/i18n/ru';
 import { api, Criterion, Evaluation, Metrics, RubricKey, SubScores, TechniqueAdvice } from '@/lib/api';
 import { isOutOfRecordings, useBilling } from '@/lib/billing';
+import { dailyKey, leagueKey, levelsKey } from '@/lib/engagement';
 import { formatDate } from '@/lib/format';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
@@ -44,6 +45,15 @@ export default function AttemptScreen() {
 
   const data = attempt.data;
   const billing = useBilling();
+
+  // A finished evaluation changes the day's table, levels and league points.
+  const done = data?.status === 'Done';
+  useEffect(() => {
+    if (!done) return;
+    queryClient.invalidateQueries({ queryKey: dailyKey });
+    queryClient.invalidateQueries({ queryKey: levelsKey });
+    queryClient.invalidateQueries({ queryKey: leagueKey });
+  }, [done, queryClient]);
   // No delete while the report is being made: the worker is still writing it.
   const header = (
     <Header

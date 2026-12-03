@@ -14,6 +14,8 @@ public class GovoriDbContext(DbContextOptions<GovoriDbContext> options) : DbCont
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<HiddenCategory> HiddenCategories => Set<HiddenCategory>();
     public DbSet<CreditPurchase> CreditPurchases => Set<CreditPurchase>();
+    public DbSet<DailyTopic> DailyTopics => Set<DailyTopic>();
+    public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,6 +30,12 @@ public class GovoriDbContext(DbContextOptions<GovoriDbContext> options) : DbCont
         modelBuilder.Entity<AppSetting>().HasKey(s => s.Key);
         modelBuilder.Entity<HiddenCategory>().HasKey(h => new { h.UserId, h.CategoryId });
         modelBuilder.Entity<HiddenCategory>().HasOne<User>().WithMany().HasForeignKey(h => h.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<User>().HasIndex(u => u.NicknameKey).IsUnique();
+        modelBuilder.Entity<DailyTopic>().HasKey(d => d.Date);
+        modelBuilder.Entity<LeagueMember>().HasKey(m => new { m.WeekStart, m.UserId });
+        modelBuilder.Entity<LeagueMember>().HasIndex(m => new { m.WeekStart, m.Tier, m.Group });
+        modelBuilder.Entity<LeagueMember>().HasIndex(m => m.UserId);
+        modelBuilder.Entity<LeagueMember>().HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<CreditPurchase>().HasKey(p => p.TransactionId);
         modelBuilder.Entity<CreditPurchase>().HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<HiddenCategory>().HasOne<Category>().WithMany().HasForeignKey(h => h.CategoryId).OnDelete(DeleteBehavior.Cascade);
