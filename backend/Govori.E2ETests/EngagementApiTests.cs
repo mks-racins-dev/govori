@@ -96,6 +96,37 @@ public class EngagementApiTests(ApiFixture api)
         Assert.True(league.GetProperty("groupSize").GetInt32() <= 20);
     }
 
+    [Fact]
+    public async Task Founders_carry_their_badge_in_the_league()
+    {
+        var http = await api.SignIn();
+        await SetName(http, "Founder");
+        var userId = (await http.GetFromJsonAsync<JsonElement>("/billing")).GetProperty("userId").GetGuid();
+        await api.MakeFounder(userId);
+        await RecordAndWait(http, await TopicId(http));
+
+        var league = await http.GetFromJsonAsync<JsonElement>("/league");
+        var me = league.GetProperty("members").EnumerateArray().Single(m => m.GetProperty("isMe").GetBoolean());
+        Assert.Equal("founder", me.GetProperty("badge").GetString());
+    }
+
+    [Fact]
+    public async Task Achievements_follow_scored_recordings()
+    {
+        var http = await api.SignIn();
+        var before = await http.GetFromJsonAsync<JsonElement>("/achievements");
+        Assert.Equal(0, before.GetProperty("earned").GetArrayLength());
+        Assert.Equal("rec10", before.GetProperty("next")[0].GetProperty("id").GetString());
+
+        api.Evaluator.Score = 10;
+        await RecordAndWait(http, await TopicId(http));
+        api.Evaluator.Score = 8;
+
+        var after = await http.GetFromJsonAsync<JsonElement>("/achievements");
+        Assert.Equal("first10", after.GetProperty("earned")[0].GetProperty("id").GetString());
+        Assert.Equal(1, after.GetProperty("next")[0].GetProperty("done").GetInt32());
+    }
+
     private static async Task<HttpClient> Named(ApiFixture api, string prefix)
     {
         var http = await api.SignIn();

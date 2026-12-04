@@ -6,10 +6,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoriesSheet } from '@/components/categories-sheet';
+import { BadgeAvatar } from '@/components/medal';
 import { DiscArt } from '@/components/icons';
 import { Badge, Muted, SectionTitle } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api } from '@/lib/api';
+import { useBilling } from '@/lib/billing';
 import { recordDaily, timeLeft, useDaily, useLeague, useLevels } from '@/lib/engagement';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
@@ -23,6 +25,7 @@ export default function Home() {
   const daily = useDaily();
   const levels = useLevels();
   const league = useLeague();
+  const billing = useBilling();
 
   const start = (params?: { category?: string; genre?: string }) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -44,13 +47,17 @@ export default function Home() {
               daily.refetch();
               levels.refetch();
               league.refetch();
+              billing.refetch();
             }}
           />
         }>
-        <View style={styles.top}>
-          <Text style={type.overline}>{today}</Text>
-          <Text style={type.display}>{t.home.hello}</Text>
-          {!!me.data?.streakDays && <Muted>🔥 {fmt(t.home.streak, { n: me.data.streakDays })}</Muted>}
+        <View style={styles.topRow}>
+          <View style={styles.top}>
+            <Text style={type.overline}>{today}</Text>
+            <Text style={type.display}>{t.home.hello}</Text>
+            {!!me.data?.streakDays && <Muted>🔥 {fmt(t.home.streak, { n: me.data.streakDays })}</Muted>}
+          </View>
+          <BadgeAvatar name={me.data?.nickname ?? ''} badge={billing.data?.plan} onPress={() => router.push('/profile')} />
         </View>
 
         {daily.data && (
@@ -167,7 +174,8 @@ export default function Home() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing(2.5), paddingBottom: spacing(4), gap: spacing(1.5) },
-  top: { gap: spacing(0.5), marginTop: spacing(1), marginBottom: spacing(1) },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginTop: spacing(1), marginBottom: spacing(1) },
+  top: { flex: 1, gap: spacing(0.5) },
   daily: { backgroundColor: colors.ink, borderRadius: radius.card, padding: spacing(2.5), gap: spacing(1.5) },
   dailyMeta: { flexDirection: 'row', justifyContent: 'space-between' },
   dailyLabel: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.faint },

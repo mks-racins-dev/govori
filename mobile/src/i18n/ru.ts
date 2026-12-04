@@ -226,6 +226,25 @@ export const ru = {
     homeTitle: 'Путь оратора',
     homeText: 'Уровень {n} из {total}',
   },
+  medals: {
+    /** What each subscription medal means, shown when it is tapped. */
+    plan: {
+      founder: 'Был с «Говори» ещё в платной версии. Записи бесплатны навсегда.',
+      govori_prof: 'Подписка Про: 70 выступлений в месяц.',
+      govori_ye: 'Годовая подписка: 30 выступлений в месяц.',
+      govori_stand: 'Подписка Стандарт: 30 выступлений в месяц.',
+      govori_start: 'Подписка Старт: 8 выступлений в месяц.',
+    } as Record<string, string | undefined>,
+    owner: 'Владелец',
+    earnedAt: 'Получена',
+    next: 'Следующая',
+    title: 'Награды',
+    nextTitle: 'Следующие награды',
+    earned: 'Получены',
+    left: 'Ещё {n}',
+    none: 'Первая награда — за 10 выступлений.',
+    close: 'Закрыть',
+  },
   league: {
     title: 'Лига',
     league: '{name} лига',

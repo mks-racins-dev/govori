@@ -9,7 +9,7 @@ import { Badge, Button, Card, Centered, Header, Muted, Screen } from '@/componen
 import { fmt, t } from '@/i18n/ru';
 import { api, Criterion, Evaluation, Metrics, RubricKey, SubScores, TechniqueAdvice } from '@/lib/api';
 import { isOutOfRecordings, useBilling } from '@/lib/billing';
-import { dailyKey, leagueKey, levelsKey } from '@/lib/engagement';
+import { achievementsKey, dailyKey, leagueKey, levelsKey } from '@/lib/engagement';
 import { formatDate } from '@/lib/format';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
@@ -53,6 +53,7 @@ export default function AttemptScreen() {
     queryClient.invalidateQueries({ queryKey: dailyKey });
     queryClient.invalidateQueries({ queryKey: levelsKey });
     queryClient.invalidateQueries({ queryKey: leagueKey });
+    queryClient.invalidateQueries({ queryKey: achievementsKey });
   }, [done, queryClient]);
   // No delete while the report is being made: the worker is still writing it.
   const header = (

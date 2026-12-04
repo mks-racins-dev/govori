@@ -6,6 +6,7 @@ import { Button, Card, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { League } from '@/lib/api';
 import { timeLeft, useLeague } from '@/lib/engagement';
+import { NameMedals } from '@/components/medal';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
 const TIER_COLORS = ['#EED9C4', '#E6E8EC', '#F5E6B8', '#DCE8F2', '#E3DCF5'];
@@ -92,9 +93,12 @@ export default function LeagueScreen() {
               <View style={[styles.avatar, m.isMe && { backgroundColor: colors.chart }]}>
                 <Text style={[styles.avatarText, m.isMe && { color: colors.white }]}>{m.nickname[0]?.toUpperCase()}</Text>
               </View>
-              <Text style={[type.body, { flex: 1 }, m.isMe && { fontFamily: fonts.semibold }]} numberOfLines={1}>
-                {m.isMe ? `${t.league.you} · ${m.nickname}` : m.nickname}
-              </Text>
+              <View style={styles.nameRow}>
+                <Text style={[type.body, { flexShrink: 1 }, m.isMe && { fontFamily: fonts.semibold }]} numberOfLines={1}>
+                  {m.isMe ? `${t.league.you} · ${m.nickname}` : m.nickname}
+                </Text>
+                <NameMedals badge={m.badge} award={m.award} owner={m.nickname} />
+              </View>
               <Text style={styles.points}>{m.points}</Text>
             </View>
           </Fragment>
@@ -146,6 +150,7 @@ function Divider({ text, color }: { text: string; color: string }) {
 }
 
 const styles = StyleSheet.create({
+  nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.75) },
   badge: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.bold, fontSize: 26, color: colors.ink },

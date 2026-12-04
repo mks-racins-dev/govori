@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ArrowIcon } from '@/components/icons';
+import { AwardMedal } from '@/components/medal';
 import { Button, Card, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, BillingStatus, PRIVACY_URL, RubricKey, SUPPORT_URL } from '@/lib/api';
 import { MANAGE_URL, PlanId, useBilling } from '@/lib/billing';
 import { formatDate } from '@/lib/format';
+import { useAchievements } from '@/lib/engagement';
 import { useSession } from '@/lib/session';
 import { colors, fonts, spacing, type } from '@/theme';
 
@@ -59,6 +61,7 @@ export default function Profile() {
       </Card>
 
       {billing.data?.enabled && <SubscriptionCard status={billing.data} />}
+      <AwardsCard />
 
       {d?.criteria && <CriteriaCard criteria={d.criteria} />}
 
@@ -77,6 +80,48 @@ export default function Profile() {
 }
 
 /** What the user may still record this month, and where to buy more or manage the subscription. */
+/** The next awards with progress, then those earned, newest on the left. */
+function AwardsCard() {
+  const awards = useAchievements();
+  if (!awards.data) return null;
+  const { next, earned } = awards.data;
+  return (
+    <Card style={{ gap: spacing(1.75) }}>
+      <Text style={type.overline}>{t.medals.nextTitle}</Text>
+      {next.map((a) => (
+        <View key={a.id} style={styles.awardRow}>
+          <AwardMedal award={a} size={48} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <View style={styles.awardHead}>
+              <Text style={[type.body, { fontFamily: fonts.semibold }]}>{a.title}</Text>
+              <Text style={type.small}>{`${a.done ?? 0} / ${a.need}`}</Text>
+            </View>
+            <View style={styles.critTrack}>
+              <View style={[styles.critFill, { width: `${Math.min((a.done ?? 0) / a.need, 1) * 100}%` }]} />
+            </View>
+            <Text style={type.small}>{fmt(t.medals.left, { n: a.need - (a.done ?? 0) })}</Text>
+          </View>
+        </View>
+      ))}
+      <View style={styles.awardDivider} />
+      <Text style={type.overline}>{t.medals.earned}</Text>
+      {earned.length === 0 ? (
+        <Text style={type.small}>{t.medals.none}</Text>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing(2) }}>
+          {earned.map((a) => (
+            <Pressable key={a.id} style={styles.earned} hitSlop={4}
+              onPress={() => router.push({ pathname: '/medal', params: { award: a.id } })}>
+              <AwardMedal award={a} size={52} />
+              <Text style={styles.earnedText} numberOfLines={2}>{a.title}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </Card>
+  );
+}
+
 function SubscriptionCard({ status }: { status: BillingStatus }) {
   const founder = status.plan === 'founder';
   const planName = founder ? t.billing.founder
@@ -178,6 +223,11 @@ function Row({ label, onPress, danger, last }: { label: string; onPress: () => v
 }
 
 const styles = StyleSheet.create({
+  awardRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.75) },
+  awardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  awardDivider: { height: 1, backgroundColor: colors.fill },
+  earned: { width: 76, alignItems: 'center', gap: 6 },
+  earnedText: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15, color: colors.ink, textAlign: 'center' },
   statsCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(3) },
   vline: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.line },
   streak: { backgroundColor: colors.ink, gap: 2 },

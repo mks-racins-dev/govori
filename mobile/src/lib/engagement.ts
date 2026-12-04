@@ -6,6 +6,7 @@ import { api, Topic } from './api';
 export const dailyKey = ['daily'] as const;
 export const levelsKey = ['levels'] as const;
 export const leagueKey = ['league'] as const;
+export const achievementsKey = ['achievements'] as const;
 
 export function useDaily() {
   return useQuery({ queryKey: dailyKey, queryFn: api.daily, staleTime: 60_000 });
@@ -13,6 +14,10 @@ export function useDaily() {
 
 export function useLevels() {
   return useQuery({ queryKey: levelsKey, queryFn: api.levels });
+}
+
+export function useAchievements() {
+  return useQuery({ queryKey: achievementsKey, queryFn: api.achievements });
 }
 
 export function useLeague() {

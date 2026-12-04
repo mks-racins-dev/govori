@@ -150,9 +150,25 @@ export type Daily = {
   /** How many participants got each score, 1 to 10. */
   distribution: number[];
   mine: { score: number; rank: number; betterThanPercent: number } | null;
-  leaders: { rank: number; nickname: string; score: number; isMe: boolean }[];
-  me: { rank: number; nickname: string; score: number; isMe: boolean } | null;
+  leaders: { rank: number; nickname: string; score: number; isMe: boolean; badge: string | null; award: string | null }[];
+  me: { rank: number; nickname: string; score: number; isMe: boolean; badge: string | null; award: string | null } | null;
 };
+
+/** An award for scored recordings. `earnedAt` is set once earned; `done` is the progress towards one still ahead. */
+export type Award = {
+  id: string;
+  label: string;
+  metal: 'bronze' | 'silver' | 'gold' | 'platinum' | 'ruby';
+  kind: 'recordings' | 'tens';
+  need: number;
+  title: string;
+  description: string;
+  earnedAt: string | null;
+  done: number | null;
+};
+
+/** Awards earned (newest first) and, per kind, the next one. */
+export type Achievements = { recordings: number; tens: number; earned: Award[]; next: Award[] };
 
 export type LevelState = 'passed' | 'current' | 'locked';
 export type Levels = {
@@ -180,7 +196,7 @@ export type League = {
   groupSize: number;
   promoted: number;
   demoted: number;
-  members: { rank: number; nickname: string; points: number; isMe: boolean }[];
+  members: { rank: number; nickname: string; points: number; isMe: boolean; badge: string | null; award: string | null }[];
 };
 
 export type NicknameCheck = { available: boolean; problem: 'format' | 'banned' | 'taken' | null };
@@ -282,6 +298,7 @@ export const api = {
   billing: () => request<BillingStatus>('/billing'),
   daily: () => request<Daily>('/daily'),
   levels: () => request<Levels>('/levels'),
+  achievements: () => request<Achievements>('/achievements'),
   league: () => request<League>('/league'),
   checkNickname: (value: string) => request<NicknameCheck>(`/me/nickname/check?value=${encodeURIComponent(value)}`),
   setNickname: (nickname: string, showInRankings: boolean) =>
