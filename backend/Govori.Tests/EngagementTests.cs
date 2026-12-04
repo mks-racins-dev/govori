@@ -72,3 +72,36 @@ public class EngagementTests
     public void Nickname_key_ignores_case_and_yo() =>
         Assert.Equal(Engagement.NicknameKey("Ёжик_Тут"), Engagement.NicknameKey("ежик_тут"));
 }
+
+public class AchievementTests
+{
+    private static readonly DateTime T0 = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private static List<(DateTime, int)> Recordings(int count, int tensAt = -1) =>
+        [.. Enumerable.Range(0, count).Select(i => (T0.AddDays(i), i == tensAt ? 10 : 7))];
+
+    [Fact]
+    public void Milestones_are_earned_when_the_recording_reaching_them_was_made()
+    {
+        var earned = Achievements.Earned(Recordings(55, tensAt: 3));
+        Assert.Equal(["rec50", "rec10", "first10"], earned.Select(e => e.Award.Id));
+        Assert.Equal(T0.AddDays(49), earned[0].EarnedAt);
+        Assert.Equal(T0.AddDays(3), earned[2].EarnedAt);
+    }
+
+    [Fact]
+    public void Next_awards_show_progress_per_kind()
+    {
+        var next = Achievements.Next(63, 2);
+        Assert.Equal([("rec100", 63), ("tens50", 2)], next.Select(n => (n.Award.Id, n.Done)));
+    }
+
+    [Theory]
+    [InlineData(5, 0, null)]
+    [InlineData(12, 0, "rec10")]
+    [InlineData(12, 1, "first10")]
+    [InlineData(600, 1, "rec500")]
+    [InlineData(600, 50, "tens50")]
+    public void The_rarest_award_is_shown(int recordings, int tens, string? expected) =>
+        Assert.Equal(expected, Achievements.Best(recordings, tens)?.Id);
+}

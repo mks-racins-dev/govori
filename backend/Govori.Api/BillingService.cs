@@ -39,6 +39,15 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ICo
 
     public bool Enabled => store is not null;
 
+    /// <summary>The badge shown next to each user's nickname: "founder", their active plan, or none.</summary>
+    public async Task<Dictionary<Guid, string>> BadgesAsync(ICollection<Guid> userIds, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToListAsync(ct);
+        return users.Select(u => (u.Id, Badge: ActivePlan(u, now).Plan))
+            .Where(b => b.Badge is not null).ToDictionary(b => b.Id, b => b.Badge!);
+    }
+
     public async Task<BillingStatus> StatusAsync(Guid userId, CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);

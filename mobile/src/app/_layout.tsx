@@ -55,6 +55,7 @@ function Navigator() {
         <Stack.Screen name="attempt/[id]" />
         <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
         <Stack.Screen name="nickname" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="medal" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.6], headerShown: false }} />
         <Stack.Screen name="daily" />
         <Stack.Screen name="levels" />
         <Stack.Screen name="league" />

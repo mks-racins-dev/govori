@@ -14,6 +14,29 @@ public class EngagementService(GovoriDbContext db)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private IQueryable<Attempt> Scored => db.Attempts.Where(a => a.Status == AttemptStatus.Done && a.Evaluation != null);
+
+    /// <summary>Awards earned (newest first) and the next ones to aim for.</summary>
+    public async Task<EngagementEndpoints.AchievementsDto> AchievementsAsync(Guid userId, CancellationToken ct)
+    {
+        var scored = await Scored.Where(a => a.UserId == userId).OrderBy(a => a.CreatedAt)
+            .Select(a => new { a.CreatedAt, a.Evaluation!.Score }).ToListAsync(ct);
+        var list = scored.Select(a => (a.CreatedAt, a.Score)).ToList();
+        var tens = list.Count(a => a.Score >= 10);
+        return new EngagementEndpoints.AchievementsDto(list.Count, tens,
+            [.. Achievements.Earned(list).Select(e => EngagementEndpoints.AwardDto.Of(e.Award, e.EarnedAt, null))],
+            [.. Achievements.Next(list.Count, tens).Select(n => EngagementEndpoints.AwardDto.Of(n.Award, null, n.Done))]);
+    }
+
+    /// <summary>Each user's rarest award, shown next to their nickname in rankings.</summary>
+    public async Task<Dictionary<Guid, string>> BestAwardsAsync(ICollection<Guid> userIds, CancellationToken ct)
+    {
+        var counts = await Scored.Where(a => userIds.Contains(a.UserId)).GroupBy(a => a.UserId)
+            .Select(g => new { g.Key, All = g.Count(), Tens = g.Count(a => a.Evaluation!.Score >= 10) }).ToListAsync(ct);
+        return counts.Select(c => (c.Key, Best: Achievements.Best(c.All, c.Tens)))
+            .Where(c => c.Best is not null).ToDictionary(c => c.Key, c => c.Best!.Id);
+    }
+
     public static DateTime DayStart(DateOnly day) => day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
     /// <summary>The day's topic, picked on first request: a random active easy or medium topic not used in the
@@ -153,13 +176,26 @@ public class EngagementService(GovoriDbContext db)
 
 public static class EngagementEndpoints
 {
-    public record DailyLeader(int Rank, string Nickname, int Score, bool IsMe);
+    /// <param name="Badge">"founder", the subscription product id, or null.</param>
+    /// <param name="Award">The id of the user's rarest award, or null.</param>
+    public record DailyLeader(int Rank, string Nickname, int Score, bool IsMe, string? Badge, string? Award);
     public record DailyMine(int Score, int Rank, int BetterThanPercent);
     public record DailyDto(
         DateOnly Date, DateTime EndsAt, Endpoints.TopicDto Topic, int Participants, double? Average,
         int[] Distribution, DailyMine? Mine, List<DailyLeader> Leaders, DailyLeader? Me);
 
-    public record LeagueRow(int Rank, string Nickname, int Points, bool IsMe);
+    public record LeagueRow(int Rank, string Nickname, int Points, bool IsMe, string? Badge, string? Award);
+
+    /// <param name="EarnedAt">Set for an award earned; <paramref name="Done"/> is set for one still ahead.</param>
+    public record AwardDto(string Id, string Label, string Metal, string Kind, int Need, string Title, string Description,
+        DateTime? EarnedAt, int? Done)
+    {
+        public static AwardDto Of(Achievements.Award a, DateTime? earnedAt, int? done) =>
+            new(a.Id, a.Label, a.Metal, a.Kind == Achievements.Kind.Tens ? "tens" : "recordings", a.Need, a.Title,
+                a.Description, earnedAt, done);
+    }
+
+    public record AchievementsDto(int Recordings, int Tens, List<AwardDto> Earned, List<AwardDto> Next);
     public record LeagueDto(
         bool NeedsNickname, DateTime WeekStart, DateTime EndsAt, int Tier, string TierName, IReadOnlyList<string> Tiers,
         int Rating, int RatingChange, int Rank, int GroupSize, int Promoted, int Demoted, List<LeagueRow> Members);
@@ -168,7 +204,7 @@ public static class EngagementEndpoints
 
     public static void MapEngagementEndpoints(this WebApplication app)
     {
-        app.MapGet("/daily", async (ClaimsPrincipal user, EngagementService svc, CancellationToken ct) =>
+        app.MapGet("/daily", async (ClaimsPrincipal user, EngagementService svc, BillingService billing, CancellationToken ct) =>
         {
             var userId = user.UserId();
             var day = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -178,9 +214,14 @@ public static class EngagementEndpoints
             var distribution = new int[10];
             foreach (var e in entries) distribution[Math.Clamp(e.Score, 1, 10) - 1]++;
             var mine = entries.FirstOrDefault(e => e.UserId == userId);
-            var leaders = entries.Where(e => e.Nickname is not null).Take(10)
-                .Select(e => new DailyLeader(e.Rank, e.Nickname!, e.Score, e.UserId == userId)).ToList();
-            var me = mine is null ? null : new DailyLeader(mine.Rank, mine.Nickname ?? "", mine.Score, true);
+            var top = entries.Where(e => e.Nickname is not null).Take(10).ToList();
+            List<Guid> ids = [.. top.Select(e => e.UserId), userId];
+            var badges = await billing.BadgesAsync(ids, ct);
+            var awards = await svc.BestAwardsAsync(ids, ct);
+            var leaders = top.Select(e => new DailyLeader(e.Rank, e.Nickname!, e.Score, e.UserId == userId,
+                badges.GetValueOrDefault(e.UserId), awards.GetValueOrDefault(e.UserId))).ToList();
+            var me = mine is null ? null : new DailyLeader(mine.Rank, mine.Nickname ?? "", mine.Score, true,
+                badges.GetValueOrDefault(userId), awards.GetValueOrDefault(userId));
             return new DailyDto(day, EngagementService.DayStart(day.AddDays(1)), Endpoints.ToDtoCompiled(topic), entries.Count,
                 entries.Count == 0 ? null : Math.Round(entries.Average(e => e.Score), 1), distribution,
                 mine is null ? null : new DailyMine(mine.Score, mine.Rank,
@@ -188,10 +229,13 @@ public static class EngagementEndpoints
                 leaders, me);
         }).RequireAuthorization();
 
+        app.MapGet("/achievements", (ClaimsPrincipal user, EngagementService svc, CancellationToken ct) =>
+            svc.AchievementsAsync(user.UserId(), ct)).RequireAuthorization();
+
         app.MapGet("/levels", (ClaimsPrincipal user, EngagementService svc, CancellationToken ct) =>
             svc.LevelsAsync(user.UserId(), ct)).RequireAuthorization();
 
-        app.MapGet("/league", async (ClaimsPrincipal user, EngagementService svc, CancellationToken ct) =>
+        app.MapGet("/league", async (ClaimsPrincipal user, EngagementService svc, BillingService billing, CancellationToken ct) =>
         {
             var userId = user.UserId();
             var week = Engagement.WeekStart(DateTime.UtcNow);
@@ -201,10 +245,13 @@ public static class EngagementEndpoints
                 return new LeagueDto(true, week, week.AddDays(7), 0, Engagement.Leagues[0], Engagement.Leagues,
                     rating, rating - weekAgo, 0, 0, Engagement.Promoted, Engagement.Demoted, []);
             var table = await svc.StandingsAsync(member, ct);
+            List<Guid> ids = [.. table.Select(s => s.UserId)];
+            var badges = await billing.BadgesAsync(ids, ct);
+            var awards = await svc.BestAwardsAsync(ids, ct);
             return new LeagueDto(false, week, week.AddDays(7), member.Tier, Engagement.Leagues[member.Tier], Engagement.Leagues,
                 rating, rating - weekAgo, table.First(s => s.UserId == userId).Rank, table.Count,
                 Engagement.Promoted, Engagement.Demoted,
-                table.Select(s => new LeagueRow(s.Rank, s.Nickname, s.Points, s.UserId == userId)).ToList());
+                table.Select(s => new LeagueRow(s.Rank, s.Nickname, s.Points, s.UserId == userId, badges.GetValueOrDefault(s.UserId), awards.GetValueOrDefault(s.UserId))).ToList());
         }).RequireAuthorization();
 
         var me = app.MapGroup("/me/nickname").RequireAuthorization();

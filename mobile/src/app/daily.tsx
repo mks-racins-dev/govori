@@ -6,6 +6,7 @@ import { Button, Card, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, Daily } from '@/lib/api';
 import { recordDaily, timeLeft, useDaily } from '@/lib/engagement';
+import { NameMedals } from '@/components/medal';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
 /** The topic of the day: everyone gets the same one; shows the user's place and the day's leaders. */
@@ -64,12 +65,12 @@ export default function DailyScreen() {
         <Text style={[type.overline, { marginBottom: spacing(1) }]}>{t.daily.leaders}</Text>
         {d.leaders.length === 0 && <Muted>{t.daily.empty}</Muted>}
         {d.leaders.map((l) => (
-          <LeaderRow key={l.rank} rank={l.rank} name={l.nickname} score={l.score} me={l.isMe} />
+          <LeaderRow key={l.rank} rank={l.rank} name={l.nickname} score={l.score} me={l.isMe} badge={l.badge} award={l.award} />
         ))}
         {d.me && !d.leaders.some((l) => l.isMe) && (
           <>
             <Text style={styles.gap}>···</Text>
-            <LeaderRow rank={d.me.rank} name={d.me.nickname || t.daily.you} score={d.me.score} me />
+            <LeaderRow rank={d.me.rank} name={d.me.nickname || t.daily.you} score={d.me.score} me badge={d.me.badge} award={d.me.award} />
           </>
         )}
         {d.mine && !me.data?.nickname && (
@@ -119,7 +120,9 @@ function ResultCard({ daily: d, onShare }: { daily: Daily; onShare: () => void }
   );
 }
 
-function LeaderRow({ rank, name, score, me }: { rank: number; name: string; score: number; me?: boolean }) {
+function LeaderRow({ rank, name, score, me, badge, award }: {
+  rank: number; name: string; score: number; me?: boolean; badge?: string | null; award?: string | null;
+}) {
   const medal = rank === 1 ? '#F5E6B8' : rank === 2 ? colors.line : rank === 3 ? '#EED9C4' : colors.fill;
   return (
     <View style={[styles.row, me && styles.rowMe]}>
@@ -127,15 +130,19 @@ function LeaderRow({ rank, name, score, me }: { rank: number; name: string; scor
       <View style={[styles.avatar, { backgroundColor: me ? colors.chart : medal }]}>
         <Text style={[styles.avatarText, me && { color: colors.white }]}>{name[0]?.toUpperCase()}</Text>
       </View>
-      <Text style={[type.body, { flex: 1 }, me && { fontFamily: fonts.semibold }]} numberOfLines={1}>
-        {me ? `${t.daily.you} · ${name}` : name}
-      </Text>
+      <View style={styles.nameRow}>
+        <Text style={[type.body, { flexShrink: 1 }, me && { fontFamily: fonts.semibold }]} numberOfLines={1}>
+          {me ? `${t.daily.you} · ${name}` : name}
+        </Text>
+        <NameMedals badge={badge} award={award} owner={name} />
+      </View>
       <Text style={styles.points}>{score}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   topicCard: { backgroundColor: colors.ink, borderRadius: radius.card, padding: spacing(2.5), gap: spacing(1.75) },
   topicMeta: { flexDirection: 'row', justifyContent: 'space-between' },
   metaText: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.faint },
