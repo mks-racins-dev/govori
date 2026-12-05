@@ -305,6 +305,9 @@ namespace Govori.Infrastructure.Migrations
                     b.Property<bool>("IsFounder")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Nickname")
                         .HasColumnType("text");
 

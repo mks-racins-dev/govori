@@ -8,6 +8,9 @@ public class User
     public string AppleSub { get; set; } = "";
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>When the user last opened the app (asked for their profile); null before this was tracked.</summary>
+    public DateTime? LastSeenAt { get; set; }
+
     /// <summary>The store product of the active subscription, as last read from the store; null without one.</summary>
     public string? PlanProduct { get; set; }
     public DateTime? PlanExpiresAt { get; set; }

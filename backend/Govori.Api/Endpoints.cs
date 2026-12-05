@@ -290,6 +290,8 @@ public static class Endpoints
         g.MapGet("/", async (ClaimsPrincipal user, GovoriDbContext db) =>
         {
             var userId = user.UserId();
+            await db.Users.Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastSeenAt, DateTime.UtcNow));
             var profile = await db.Users.Where(u => u.Id == userId)
                 .Select(u => new { u.Nickname, u.ShowInRankings }).FirstOrDefaultAsync();
             var scores = await db.Evaluations.Where(e => db.Attempts.Any(a => a.Id == e.AttemptId && a.UserId == userId))
