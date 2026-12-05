@@ -126,11 +126,11 @@ export function AwardMedal({ award, size = 20, locked = false }: {
 /** Awards by id, for rankings that only send the id. */
 export const AWARDS: Record<string, Pick<Award, 'label' | 'metal' | 'kind' | 'title'>> = {
   rec10: { label: '10', metal: 'bronze', kind: 'recordings', title: '10 выступлений' },
-  first10: { label: '10', metal: 'ruby', kind: 'tens', title: 'Первая десятка' },
+  first10: { label: '10/10', metal: 'ruby', kind: 'tens', title: 'Идеальное выступление' },
   rec50: { label: '50', metal: 'silver', kind: 'recordings', title: '50 выступлений' },
   rec100: { label: '100', metal: 'gold', kind: 'recordings', title: '100 выступлений' },
   rec500: { label: '500', metal: 'platinum', kind: 'recordings', title: '500 выступлений' },
-  tens50: { label: '×50', metal: 'gold', kind: 'tens', title: '50 десяток' },
+  tens50: { label: '×50', metal: 'gold', kind: 'tens', title: '50 идеальных выступлений' },
   rec1000: { label: '1000', metal: 'ruby', kind: 'recordings', title: '1000 выступлений' },
 };
 

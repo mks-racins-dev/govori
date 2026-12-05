@@ -170,3 +170,17 @@ export function GridIcon({ size = 22, color = '#111' }: IconProps) {
     </Svg>
   );
 }
+
+export function TrophyIcon({ size = 16, color = '#111' }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M8 4h8v5a4 4 0 0 1-8 0zM12 13v4M8 20h8M16 6h3a2 2 0 0 1-2 4M8 6H5a2 2 0 0 0 2 4"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
