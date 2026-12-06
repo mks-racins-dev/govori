@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
-import { api, Topic } from './api';
+import { fmt, t } from '@/i18n/ru';
+
+import { api, Daily, Topic } from './api';
 
 export const dailyKey = ['daily'] as const;
 export const levelsKey = ['levels'] as const;
@@ -10,6 +12,11 @@ export const achievementsKey = ['achievements'] as const;
 
 export function useDaily() {
   return useQuery({ queryKey: dailyKey, queryFn: api.daily, staleTime: 60_000 });
+}
+
+/** Who is on today's topic: "Be first today" until someone answers, then how many have. */
+export function dailyCrowd(d: Daily) {
+  return d.participants === 0 ? t.daily.beFirst : fmt(t.daily.participants, { n: d.participants });
 }
 
 export function useLevels() {

@@ -95,7 +95,7 @@ export default function NicknameScreen() {
           placeholderTextColor={colors.muted}
           autoCapitalize="none"
           autoCorrect={false}
-          maxLength={20}
+          maxLength={14}
           accessibilityLabel={t.nickname.label}
           style={styles.input}
         />

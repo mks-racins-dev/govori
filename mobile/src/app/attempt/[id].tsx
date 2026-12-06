@@ -299,35 +299,47 @@ function Points({ value }: { value: number }) {
 }
 
 /** Vocabulary with replacements for repeated words, plus one short exercise for the next attempt. */
-/** How to improve: the technique, its formula, the speaker's own words before and after, and one next step. */
+/**
+ * How to improve. The weakness above says what went wrong; this is the fix, folded to one line with the technique's
+ * name. A tap opens the formula, the speaker's own words before and after, and one next step.
+ */
 function AdviceTip({ advice }: { advice: TechniqueAdvice }) {
+  const [open, setOpen] = useState(false);
   return (
     <View style={[styles.tip, { gap: spacing(1) }]}>
-      <View style={{ gap: 2 }}>
-        <Text style={styles.tipTitle}>{advice.name ? `${t.result.technique} · ${advice.name}` : t.result.howToImprove}</Text>
-        {!!advice.formula && <Text style={styles.formula}>{advice.formula}</Text>}
-      </View>
-      {!!advice.after && (
-        <View style={{ gap: 4 }}>
-          <Text style={styles.tipLabel}>{t.result.tryThis}</Text>
-          {!!advice.before && (
-            <Text style={[styles.tipText, { color: colors.muted }]}>
-              <Text style={styles.tipLabelInline}>{t.result.was}: </Text>
-              {advice.before}
-            </Text>
+      <Pressable onPress={() => setOpen((o) => !o)} hitSlop={6} style={styles.tipHead} accessibilityRole="button"
+        accessibilityState={{ expanded: open }}>
+        <Text style={[styles.tipTitle, { flex: 1 }]}>
+          {advice.name ? `${t.result.solution} · ${advice.name}` : t.result.howToImprove}
+        </Text>
+        <ChevronIcon size={16} color={colors.muted} up={open} />
+      </Pressable>
+      {open && (
+        <>
+          {!!advice.formula && <Text style={styles.formula}>{advice.formula}</Text>}
+          {!!advice.after && (
+            <View style={{ gap: 4 }}>
+              <Text style={styles.tipLabel}>{t.result.tryThis}</Text>
+              {!!advice.before && (
+                <Text style={[styles.tipText, { color: colors.muted }]}>
+                  <Text style={styles.tipLabelInline}>{t.result.was}: </Text>
+                  {advice.before}
+                </Text>
+              )}
+              <Text style={styles.tipText}>
+                <Text style={styles.tipLabelInline}>{t.result.became}: </Text>
+                {advice.after}
+                {advice.hypothetical && <Text style={{ color: colors.muted }}> ({t.result.hypothetical})</Text>}
+              </Text>
+            </View>
           )}
-          <Text style={styles.tipText}>
-            <Text style={styles.tipLabelInline}>{t.result.became}: </Text>
-            {advice.after}
-            {advice.hypothetical && <Text style={{ color: colors.muted }}> ({t.result.hypothetical})</Text>}
-          </Text>
-        </View>
-      )}
-      {!!advice.nextStep && (
-        <View style={{ gap: 4 }}>
-          <Text style={styles.tipLabel}>{t.result.nextTime}</Text>
-          <Text style={styles.tipText}>{advice.nextStep}</Text>
-        </View>
+          {!!advice.nextStep && (
+            <View style={{ gap: 4 }}>
+              <Text style={styles.tipLabel}>{t.result.nextTime}</Text>
+              <Text style={styles.tipText}>{advice.nextStep}</Text>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
@@ -525,6 +537,7 @@ const styles = StyleSheet.create({
     marginTop: spacing(0.75),
     marginLeft: 28,
   },
+  tipHead: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
   tipTitle: { ...type.overline, color: colors.accent },
   formula: { ...type.body, fontSize: 15, lineHeight: 20, fontFamily: fonts.semibold },
   tipLabel: { ...type.small, color: colors.muted },

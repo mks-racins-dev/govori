@@ -103,7 +103,7 @@ public static partial class Engagement
 
     // ── Nicknames ────────────────────────────────────────────────────────
 
-    [GeneratedRegex("^[A-Za-zА-Яа-яЁё0-9_]{3,20}$")]
+    [GeneratedRegex("^[A-Za-zА-Яа-яЁё0-9_]{3,14}$")]
     private static partial Regex NicknamePattern();
 
     /// <summary>Word roots a public nickname may not contain. A basic filter; abuse is also reportable by email.</summary>
