@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'rea
 import { Button, Card, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, Daily } from '@/lib/api';
-import { recordDaily, timeLeft, useDaily } from '@/lib/engagement';
+import { dailyCrowd, recordDaily, timeLeft, useDaily } from '@/lib/engagement';
 import { NameMedals } from '@/components/medal';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
@@ -50,7 +50,7 @@ export default function DailyScreen() {
         <Text style={styles.topicText}>{d.topic.text}</Text>
         <View style={styles.pills}>
           <Text style={styles.pill}>{d.topic.category.toUpperCase()}</Text>
-          <Text style={styles.pill}>{fmt(t.daily.participants, { n: d.participants })}</Text>
+          <Text style={styles.pill}>{dailyCrowd(d)}</Text>
         </View>
         {!d.mine && (
           <Pressable style={styles.recordButton} onPress={() => recordDaily(d.topic)} accessibilityRole="button">

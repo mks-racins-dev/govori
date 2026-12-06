@@ -6,13 +6,14 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoriesSheet } from '@/components/categories-sheet';
-import { ArrowIcon, ChevronIcon, TrophyIcon } from '@/components/icons';
+import { FounderWelcome } from '@/components/founder-welcome';
+import { ArrowIcon, ChevronIcon } from '@/components/icons';
 import { BadgeAvatar } from '@/components/medal';
 import { Pill } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api } from '@/lib/api';
 import { useBilling } from '@/lib/billing';
-import { recordDaily, timeLeft, useDaily, useLeague, useLevels } from '@/lib/engagement';
+import { dailyCrowd, recordDaily, timeLeft, useDaily, useLeague, useLevels } from '@/lib/engagement';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
 
@@ -40,7 +41,6 @@ export default function Home() {
 
   const chapter = levels.data?.chapters.find((c) => c.levels.some((l) => l.state === 'current'));
   const level = chapter?.levels.find((l) => l.state === 'current');
-  const showLeague = league.data && !league.data.needsNickname;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -62,26 +62,9 @@ export default function Home() {
         <View style={styles.topRow}>
           <View style={styles.top}>
             <Text style={type.overline}>{overline}</Text>
-            <Text style={styles.hello} numberOfLines={1}>
-              {nickname ? fmt(t.home.helloName, { name: nickname }) : t.home.hello}
-            </Text>
+            <Text style={styles.hello}>{t.home.hello}</Text>
           </View>
-          {showLeague && (
-            <Pressable
-              onPress={() => router.push('/league')}
-              style={({ pressed }) => [styles.leagueChip, pressed && { opacity: 0.85 }]}
-              accessibilityRole="button"
-              accessibilityLabel={fmt(t.home.leagueChip, {
-                name: t.league.tiersShort[league.data!.tier],
-                rank: league.data!.rank,
-              })}>
-              <View style={styles.leagueIcon}>
-                <TrophyIcon size={16} color={colors.muted} />
-              </View>
-              <Text style={styles.leagueRank}>#{league.data!.rank}</Text>
-            </Pressable>
-          )}
-          <BadgeAvatar name={nickname ?? ''} badge={billing.data?.plan} size={48} onPress={() => router.push('/profile')} />
+          <BadgeAvatar name={nickname ?? ''} badge={billing.data?.plan} size={46} onPress={() => router.push('/profile')} />
         </View>
 
         {daily.data && (
@@ -95,10 +78,10 @@ export default function Home() {
             </View>
             <Text style={styles.dailyTopic}>{daily.data.topic.text}</Text>
             <View style={styles.dailyFoot}>
-              <Text style={styles.dailyNote}>
+              <Text style={[styles.dailyNote, !daily.data.mine && daily.data.participants === 0 && styles.dailyFirst]}>
                 {daily.data.mine
                   ? fmt(t.daily.homeDone, { score: daily.data.mine.score, rank: daily.data.mine.rank })
-                  : fmt(t.daily.participants, { n: daily.data.participants })}
+                  : dailyCrowd(daily.data)}
               </Text>
               {!daily.data.mine && (
                 <Pressable style={styles.dailyButton} onPress={() => recordDaily(daily.data!.topic)} hitSlop={6}>
@@ -108,6 +91,28 @@ export default function Home() {
             </View>
           </Pressable>
         )}
+
+        {/* Alone in the league group: compete with yourself instead of an empty table. */}
+        {league.data && !league.data.needsNickname && league.data.groupSize < 2 && (
+          <View style={styles.best}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={type.overline}>{t.personalBest.title}</Text>
+              {me.data?.bestScore != null ? (
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing(1) }}>
+                  <Text style={styles.bestScore}>{me.data.bestScore.toLocaleString('ru-RU')}</Text>
+                  <Text style={type.small}>{t.personalBest.best}</Text>
+                </View>
+              ) : (
+                <Text style={type.small}>{t.personalBest.first}</Text>
+              )}
+            </View>
+            <Pressable onPress={() => start()} style={({ pressed }) => [styles.bestButton, pressed && { opacity: 0.85 }]}
+              accessibilityRole="button">
+              <Text style={styles.bestButtonText}>{t.personalBest.beat}</Text>
+            </Pressable>
+          </View>
+        )}
+
 
         {levels.data && (
           <View style={styles.path}>
@@ -176,6 +181,7 @@ export default function Home() {
         </View>
       </ScrollView>
       <CategoriesSheet visible={filterOpen} onClose={() => setFilterOpen(false)} />
+      <FounderWelcome plan={billing.data?.plan} />
     </SafeAreaView>
   );
 }
@@ -211,24 +217,17 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.25), marginTop: spacing(1) },
   top: { flex: 1, gap: spacing(0.5) },
   hello: { ...type.title, fontSize: 28, letterSpacing: -0.8 },
-  leagueChip: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 8,
-    paddingRight: 12,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-  },
-  leagueIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
-  leagueRank: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
   daily: { backgroundColor: colors.ink, borderRadius: radius.card, padding: spacing(2.5), gap: spacing(1.5) },
   dailyMeta: { flexDirection: 'row', justifyContent: 'space-between' },
   dailyLabel: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.faint },
   dailyTopic: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.5, color: colors.white },
   dailyFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing(1) },
   dailyNote: { ...type.small, color: colors.faint, flex: 1 },
+  dailyFirst: { color: '#C9971F', fontFamily: fonts.semibold },
+  best: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing(2.5), flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), ...shadow },
+  bestScore: { fontFamily: fonts.bold, fontSize: 30, letterSpacing: -1, color: colors.ink },
+  bestButton: { height: 44, borderRadius: radius.pill, backgroundColor: colors.ink, paddingHorizontal: spacing(2), justifyContent: 'center' },
+  bestButtonText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.white },
   dailyButton: { backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: spacing(2), height: 40, justifyContent: 'center' },
   dailyButtonText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
   path: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing(2.75), gap: spacing(2), ...shadow },

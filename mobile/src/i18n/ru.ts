@@ -121,6 +121,7 @@ export const ru = {
     criteriaTitle: 'Критерии',
     allGood: 'Всё хорошо.',
     weakness: 'Недостаток:',
+    solution: 'Решение',
     howToImprove: 'Как улучшить',
     delivery: {
       pace: 'Темп',
@@ -197,7 +198,7 @@ export const ru = {
     placeholder: 'Например, Смелый_спикер',
     available: 'Свободен',
     taken: 'Этот ник уже занят',
-    format: 'От 3 до 20 символов: буквы, цифры и _',
+    format: 'От 3 до 14 символов: буквы, цифры и _',
     banned: 'Такой ник нельзя использовать',
     suggestions: ['Смелый_спикер', 'Тихий_тигр', 'Голос_{n}', 'Оратор_{n}', 'Ясная_мысль', 'Спикер_{n}'],
     rankings: 'Участвовать в рейтингах',
@@ -224,6 +225,7 @@ export const ru = {
     tieBreak: 'При равных баллах выше тот, у кого меньше слов-паразитов.',
     noNickname: 'Выберите ник, чтобы попасть в таблицу',
     homeDone: 'Ваш результат: {score}/10 · место {rank}',
+    beFirst: 'Будьте первым сегодня',
   },
   levels: {
     title: 'Путь оратора',
@@ -237,6 +239,34 @@ export const ru = {
     homeCount: '{passed} из {total}',
     homeContinue: 'Продолжить путь',
   },
+  personalBest: {
+    title: 'Ваш рекорд',
+    best: 'лучшая оценка',
+    beat: 'Побить рекорд',
+    first: 'Сделайте первую запись — и будет что побивать',
+  },
+  profileHeader: {
+    noNickname: 'Без никнейма',
+    editNickname: 'Изменить никнейм',
+    ratingChange: '{sign} {n} за неделю',
+    leagueName: '{name}\nлига',
+    best: 'рекорд',
+    /** Short plan names under the avatar. */
+    planShort: {
+      founder: 'PRO',
+      govori_prof: 'PRO',
+      govori_ye: 'ГОД',
+      govori_stand: 'СТАНДАРТ',
+      govori_start: 'СТАРТ',
+    } as Record<string, string | undefined>,
+  },
+  founderWelcome: {
+    title: 'Вы — Основатель',
+    text: '«Говори» переходит на подписку. Но вы с нами с самого начала — поэтому для вас всё остаётся бесплатным.',
+    perk: 'Про-подписка навсегда',
+    perkNote: 'и значок «Основатель» рядом с вашим именем',
+    ok: 'Спасибо!',
+  },
   medals: {
     /** What each subscription medal means, shown when it is tapped. */
     plan: {
@@ -248,6 +278,7 @@ export const ru = {
     } as Record<string, string | undefined>,
     owner: 'Владелец',
     earnedAt: 'Получена',
+    progress: 'Прогресс',
     next: 'Следующая',
     title: 'Награды',
     nextTitle: 'Следующие награды',

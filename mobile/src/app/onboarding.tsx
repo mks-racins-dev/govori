@@ -29,7 +29,9 @@ export default function Onboarding() {
     try {
       await fn();
     } catch (e: any) {
-      if (e instanceof ApiError && e.status === 401) Alert.alert(t.onboarding.wrongPassword);
+      console.error('Sign-in failed', e);
+      if (Platform.OS === 'web') globalThis.alert?.(`${t.common.error}: ${String(e?.message ?? e)}`);
+      else if (e instanceof ApiError && e.status === 401) Alert.alert(t.onboarding.wrongPassword);
       else if (e?.code !== 'ERR_REQUEST_CANCELED') Alert.alert(t.common.error, String(e?.message ?? e));
     } finally {
       setBusy(false);

@@ -59,6 +59,7 @@ public class EngagementTests
     [InlineData("Максим_оратор", null)]
     [InlineData("speaker7", null)]
     [InlineData("ab", "format")]
+    [InlineData("Очень_длинный_ник", "format")]
     [InlineData("with space", "format")]
     [InlineData("emoji🙂x", "format")]
     [InlineData("Сука_злая", "banned")]

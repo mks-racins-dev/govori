@@ -5,6 +5,7 @@ import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View
 
 import { ArrowIcon } from '@/components/icons';
 import { AwardMedal } from '@/components/medal';
+import { ProfileHeader } from '@/components/profile-header';
 import { Button, Card, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, BillingStatus, PRIVACY_URL, RubricKey, SUPPORT_URL } from '@/lib/api';
@@ -45,7 +46,9 @@ export default function Profile() {
   const d = me.data;
   return (
     <Screen>
-      <Text style={[type.display, { marginTop: spacing(1) }]}>{t.profile.title}</Text>
+      <View style={{ marginTop: spacing(1) }}>
+        <ProfileHeader nickname={d?.nickname} plan={billing.data?.plan} bestScore={d?.bestScore} />
+      </View>
 
       <Card style={styles.statsCard}>
         <Stat label={t.profile.attempts} value={d?.attempts} />
@@ -66,10 +69,6 @@ export default function Profile() {
       {d?.criteria && <CriteriaCard criteria={d.criteria} />}
 
       <Card style={{ paddingVertical: spacing(0.5) }}>
-        <Row
-          label={d?.nickname ? fmt(t.nickname.profileRow, { name: d.nickname }) : t.nickname.profileRowEmpty}
-          onPress={() => router.push('/nickname')}
-        />
         <Row label={t.profile.support} onPress={() => WebBrowser.openBrowserAsync(SUPPORT_URL)} />
         <Row label={t.profile.privacy} onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
         <Row label={t.profile.signOut} onPress={signOut} />

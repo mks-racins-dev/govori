@@ -173,7 +173,7 @@
   "nickname.placeholder": "Например, Смелый_спикер",
   "nickname.available": "Свободен",
   "nickname.taken": "Этот ник уже занят",
-  "nickname.format": "От 3 до 20 символов: буквы, цифры и _",
+  "nickname.format": "От 3 до 14 символов: буквы, цифры и _",
   "nickname.banned": "Такой ник нельзя использовать",
   "nickname.suggestions.0": "Смелый_спикер",
   "nickname.suggestions.1": "Тихий_тигр",
