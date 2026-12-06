@@ -123,7 +123,7 @@ function AwardsCard() {
 
 function SubscriptionCard({ status }: { status: BillingStatus }) {
   const founder = status.plan === 'founder';
-  const planName = founder ? t.billing.founder
+  const planName = founder ? t.billing.founderPlan
     : status.plan ? t.billing.plans[status.plan as PlanId] ?? status.plan
     : t.billing.noPlan;
   return (
