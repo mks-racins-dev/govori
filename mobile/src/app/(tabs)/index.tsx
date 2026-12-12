@@ -1,46 +1,61 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { ReactNode, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, {
+  Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming,
+} from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 
 import { CategoriesSheet } from '@/components/categories-sheet';
 import { FounderWelcome } from '@/components/founder-welcome';
-import { ArrowIcon, ChevronIcon } from '@/components/icons';
+import { MicIcon } from '@/components/icons';
 import { BadgeAvatar } from '@/components/medal';
 import { Pill } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api } from '@/lib/api';
 import { useBilling } from '@/lib/billing';
-import { dailyCrowd, recordDaily, timeLeft, useDaily, useLeague, useLevels } from '@/lib/engagement';
+import { recordDaily, timeLeft, useDaily, useLeague } from '@/lib/engagement';
+import { useAvatar } from '@/lib/local-prefs';
+import { useTourTarget } from '@/lib/tour';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
+
+const GOLD = '#C9971F';
+/** Soft tints for the initials of people who answered the day's topic. */
+const FACES = [['#DDF6F2', '#12594F'], ['#F1E6FF', '#4E2591'], ['#FFF4CC', '#8A6410']];
+const METAL = ['#B87333', '#8E9AA6', '#D4A62A', '#4FA3C7', '#7A3FD1'];
 
 export default function Home() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const categories = useCategories();
   const allCategories = useCategories(undefined, { includeHidden: true });
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [open, setOpen] = useState<'genre' | 'theme' | null>(null);
   const genres = useQuery({ queryKey: ['genres'], queryFn: api.genres });
   const daily = useDaily();
-  const levels = useLevels();
   const league = useLeague();
   const billing = useBilling();
+  const avatar = useAvatar();
+  const dailyRef = useTourTarget('daily');
+  const footRef = useTourTarget('daily-foot');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [open, setOpen] = useState<'genre' | 'theme' | null>(null);
 
   const start = (params?: { category?: string; genre?: string }) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push(params ? { pathname: '/topic', params } : '/topic');
   };
-  const toggle = (what: 'genre' | 'theme') => setOpen((o) => (o === what ? null : what));
+  const toggle = (what: 'genre' | 'theme') => {
+    Haptics.selectionAsync();
+    setOpen((o) => (o === what ? null : what));
+  };
 
   const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  const nickname = me.data?.nickname;
-  const overline = me.data?.streakDays ? fmt(t.home.streak, { n: me.data.streakDays }) : today;
-
-  const chapter = levels.data?.chapters.find((c) => c.levels.some((l) => l.state === 'current'));
-  const level = chapter?.levels.find((l) => l.state === 'current');
+  const streak = me.data?.streakDays ?? 0;
+  const l = league.data;
+  const showLeague = !!l && !l.needsNickname && l.groupSize >= 2;
+  const d = daily.data;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -53,131 +68,117 @@ export default function Home() {
             onRefresh={() => {
               me.refetch();
               daily.refetch();
-              levels.refetch();
               league.refetch();
               billing.refetch();
             }}
           />
         }>
-        <View style={styles.topRow}>
-          <View style={styles.top}>
-            <Text style={type.overline}>{overline}</Text>
+        <View style={styles.header}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.overline}>{today}</Text>
             <Text style={styles.hello}>{t.home.hello}</Text>
           </View>
-          <BadgeAvatar name={nickname ?? ''} badge={billing.data?.plan} size={46} onPress={() => router.push('/profile')} />
+          <BadgeAvatar name={me.data?.nickname ?? ''} badge={billing.data?.plan} size={46} avatar={avatar}
+            onPress={() => router.push('/profile')} />
         </View>
 
-        {daily.data && (
-          <Pressable
-            onPress={() => router.push('/daily')}
-            style={({ pressed }) => [styles.daily, pressed && { opacity: 0.92 }]}
-            accessibilityRole="button">
-            <View style={styles.dailyMeta}>
-              <Text style={styles.dailyLabel}>{t.daily.title}</Text>
-              <Text style={styles.dailyLabel}>{fmt(t.daily.endsIn, timeLeft(daily.data.endsAt))}</Text>
-            </View>
-            <Text style={styles.dailyTopic}>{daily.data.topic.text}</Text>
-            <View style={styles.dailyFoot}>
-              <Text style={[styles.dailyNote, !daily.data.mine && daily.data.participants === 0 && styles.dailyFirst]}>
-                {daily.data.mine
-                  ? fmt(t.daily.homeDone, { score: daily.data.mine.score, rank: daily.data.mine.rank })
-                  : dailyCrowd(daily.data)}
-              </Text>
-              {!daily.data.mine && (
-                <Pressable style={styles.dailyButton} onPress={() => recordDaily(daily.data!.topic)} hitSlop={6}>
-                  <Text style={styles.dailyButtonText}>{t.daily.record}</Text>
-                </Pressable>
-              )}
-            </View>
-          </Pressable>
+        {(streak > 0 || showLeague) && (
+          <View style={styles.chips}>
+            {streak > 0 && (
+              <View style={styles.chip}>
+                <Svg width={14} height={14} viewBox="0 0 24 24">
+                  <Path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z" fill="#E8590C" />
+                </Svg>
+                <Text style={styles.chipText}>{fmt(t.home.streak, { n: streak })}</Text>
+              </View>
+            )}
+            {showLeague && (
+              <Pressable style={styles.chip} onPress={() => router.push('/league')} hitSlop={4}>
+                <View style={[styles.dot, { backgroundColor: METAL[l!.tier] ?? METAL[0] }]} />
+                <Text style={styles.chipText}>{fmt(t.home.leagueChip, { name: l!.tierName, rank: l!.rank })}</Text>
+              </Pressable>
+            )}
+          </View>
         )}
 
-        {/* Alone in the league group: compete with yourself instead of an empty table. */}
-        {league.data && !league.data.needsNickname && league.data.groupSize < 2 && (
-          <View style={styles.best}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={type.overline}>{t.personalBest.title}</Text>
-              {me.data?.bestScore != null ? (
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing(1) }}>
-                  <Text style={styles.bestScore}>{me.data.bestScore.toLocaleString('ru-RU')}</Text>
-                  <Text style={type.small}>{t.personalBest.best}</Text>
+        <View style={styles.hero}>
+          <Waves />
+          <Text style={[styles.overline, styles.heroLabel]}>{t.home.heroLabel}</Text>
+          <View style={styles.halo2}>
+            <View style={styles.halo1}>
+              <Pressable
+                onPress={() => start()}
+                accessibilityRole="button"
+                accessibilityLabel={t.home.heroButton}
+                style={({ pressed }) => [styles.mic, { transform: [{ scale: pressed ? 0.94 : 1 }] }]}>
+                <MicIcon size={38} color={colors.ink} />
+              </Pressable>
+            </View>
+          </View>
+          <View style={{ alignItems: 'center', gap: 4 }}>
+            <Text style={styles.heroTitle}>{t.home.heroButton}</Text>
+            <Text style={styles.heroText}>{t.home.heroText}</Text>
+          </View>
+        </View>
+
+        {d && (
+          <View ref={dailyRef} collapsable={false}>
+            <Pressable onPress={() => router.push('/daily')} style={({ pressed }) => [styles.daily, pressed && { opacity: 0.9 }]}
+              accessibilityRole="button">
+              <View style={styles.row}>
+                <View style={styles.dailyLabel}>
+                  <View style={[styles.dot, { width: 6, height: 6, backgroundColor: GOLD }]} />
+                  <Text style={[styles.overline, { color: '#8A6410' }]}>{t.daily.title}</Text>
                 </View>
-              ) : (
-                <Text style={type.small}>{t.personalBest.first}</Text>
-              )}
-            </View>
-            <Pressable onPress={() => start()} style={({ pressed }) => [styles.bestButton, pressed && { opacity: 0.85 }]}
-              accessibilityRole="button">
-              <Text style={styles.bestButtonText}>{t.personalBest.beat}</Text>
-            </Pressable>
-          </View>
-        )}
-
-
-        {levels.data && (
-          <View style={styles.path}>
-            <View style={styles.pathMeta}>
-              <Text style={type.overline}>{t.levels.homeTitle}</Text>
-              <Text style={type.small}>{fmt(t.levels.homeCount, { passed: levels.data.passed, total: levels.data.total })}</Text>
-            </View>
-            {chapter && (
-              <View style={styles.steps}>
-                {chapter.levels.map((l) => (
-                  <View
-                    key={l.id}
-                    style={[
-                      styles.step,
-                      l.state === 'passed' && { backgroundColor: colors.ink },
-                      l.state === 'current' && { backgroundColor: colors.accent },
-                    ]}
-                  />
-                ))}
+                <Text style={type.label}>{fmt(t.daily.endsIn, timeLeft(d.endsAt))}</Text>
               </View>
-            )}
-            {level ? (
-              <View style={{ gap: spacing(0.75) }}>
-                <Text style={styles.levelTitle}>{fmt(t.levels.homeLevel, { n: level.number, title: level.title })}</Text>
-                <Text style={type.small}>
-                  {level.hint}
-                  {level.required > 1 ? ` ${fmt(t.levels.progress, { done: level.progress, need: level.required })}` : ''}
+              <Text style={styles.dailyTopic}>{d.topic.text}</Text>
+              <View style={styles.dailyFoot} ref={footRef} collapsable={false}>
+                {d.leaders.length > 0 && (
+                  <View style={{ flexDirection: 'row' }}>
+                    {d.leaders.slice(0, 3).map((p, i) => (
+                      <View key={p.nickname} style={[styles.face, { backgroundColor: FACES[i][0] }, i > 0 && { marginLeft: -8 }]}>
+                        <Text style={[styles.faceText, { color: FACES[i][1] }]}>{p.nickname[0]?.toUpperCase()}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <Text style={[type.small, { flex: 1 }, d.participants === 0 && !d.mine && { color: GOLD, fontFamily: fonts.semibold }]}
+                  numberOfLines={1}>
+                  {d.mine
+                    ? fmt(t.daily.homeDone, { score: d.mine.score, rank: d.mine.rank })
+                    : d.participants === 0
+                      ? t.daily.beFirst
+                      : fmt(t.home.dailyCrowd, { n: d.participants, best: d.leaders[0]?.score ?? '–' })}
                 </Text>
+                {!d.mine && (
+                  <Pressable style={styles.answer} onPress={() => recordDaily(d.topic)} hitSlop={6}>
+                    <Text style={styles.answerText}>{t.home.answer}</Text>
+                  </Pressable>
+                )}
               </View>
-            ) : (
-              <Text style={styles.levelTitle}>{t.levels.finished}</Text>
-            )}
-            <Pressable
-              onPress={() => router.push('/levels')}
-              style={({ pressed }) => [styles.pathButton, pressed && { opacity: 0.85 }]}
-              accessibilityRole="button">
-              <Text style={styles.pathButtonText}>{t.levels.homeContinue}</Text>
             </Pressable>
           </View>
         )}
 
-        <Text style={styles.section}>{t.home.practice}</Text>
-        <View style={styles.practice}>
-          <PracticeRow
-            mark={String(genres.data?.length ?? '')}
-            title={t.home.byGenre}
-            text={t.home.byGenreText}
-            open={open === 'genre'}
-            onPress={() => toggle('genre')}>
-            {genres.data?.map((g) => (
-              <Pill key={g.name} label={g.name} onPress={() => start({ genre: g.name })} />
-            ))}
-          </PracticeRow>
-          <PracticeRow
-            mark={String(allCategories.length)}
-            title={t.home.byTheme}
-            text={categories.map((c) => c.name).join(', ')}
-            open={open === 'theme'}
-            onPress={() => toggle('theme')}>
-            {categories.map((c) => (
-              <Pill key={c.name} label={c.name} onPress={() => start({ category: c.name })} />
-            ))}
-            <Pill label={fmt(t.home.filter, { on: categories.length, all: allCategories.length })} onPress={() => setFilterOpen(true)} />
-          </PracticeRow>
-          <PracticeRow mark="?" title={t.home.random} text={t.home.randomText} onPress={() => start()} />
+        <View style={{ gap: spacing(1.25) }}>
+          <Text style={styles.section}>{t.home.practice}</Text>
+          <View style={styles.practice}>
+            <PracticeButton label={t.home.byGenre} active={open === 'genre'} onPress={() => toggle('genre')} />
+            <PracticeButton label={t.home.byTheme} active={open === 'theme'} onPress={() => toggle('theme')} />
+            <PracticeButton label={t.home.randomShort} onPress={() => start()} />
+          </View>
+          {open === 'genre' && (
+            <View style={styles.pills}>
+              {genres.data?.map((g) => <Pill key={g.name} label={g.name} onPress={() => start({ genre: g.name })} />)}
+            </View>
+          )}
+          {open === 'theme' && (
+            <View style={styles.pills}>
+              {categories.map((c) => <Pill key={c.name} label={c.name} onPress={() => start({ category: c.name })} />)}
+              <Pill label={fmt(t.home.filter, { on: categories.length, all: allCategories.length })} onPress={() => setFilterOpen(true)} />
+            </View>
+          )}
         </View>
       </ScrollView>
       <CategoriesSheet visible={filterOpen} onClose={() => setFilterOpen(false)} />
@@ -186,62 +187,78 @@ export default function Home() {
   );
 }
 
-/** A row of free practice: opens its chips below when it has any, else acts at once. */
-function PracticeRow({ mark, title, text, open, onPress, children }: {
-  mark: string; title: string; text: string; open?: boolean; onPress: () => void; children?: ReactNode;
-}) {
+const WAVE = 156;
+const WAVE_MS = 4200;
+
+/** Rings that slowly spread from the microphone like sound, staggered; still for people who turned motion down. */
+function Waves() {
+  const reduced = useReducedMotion();
   return (
-    <View>
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
-        accessibilityRole="button"
-        accessibilityState={children ? { expanded: !!open } : undefined}>
-        <View style={styles.mark}>
-          <Text style={styles.markText}>{mark}</Text>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.rowTitle}>{title}</Text>
-          <Text style={type.small} numberOfLines={1}>{text}</Text>
-        </View>
-        {children ? <ChevronIcon size={16} color={colors.muted} up={open} /> : <ArrowIcon size={16} color={colors.muted} />}
-      </Pressable>
-      {open && <View style={styles.chips}>{children}</View>}
+    <View pointerEvents="none" style={styles.waves}>
+      {[0, 1, 2].map((i) => <Wave key={i} delay={(WAVE_MS / 3) * i} still={reduced} index={i} />)}
     </View>
+  );
+}
+
+function Wave({ delay, still, index }: { delay: number; still: boolean; index: number }) {
+  const p = useSharedValue(still ? 0.35 + index * 0.3 : 0);
+  useEffect(() => {
+    if (still) return;
+    p.value = withDelay(delay, withRepeat(withTiming(1, { duration: WAVE_MS, easing: Easing.out(Easing.quad) }), -1, false));
+  }, [p, delay, still]);
+  const style = useAnimatedStyle(() => ({
+    opacity: still ? 0.5 : (1 - p.value) * 0.9,
+    transform: [{ scale: 1 + p.value * 2.1 }],
+  }));
+  return <Animated.View style={[styles.wave, style]} />;
+}
+
+function PracticeButton({ label, active, onPress }: { label: string; active?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={active === undefined ? undefined : { expanded: active }}
+      style={({ pressed }) => [styles.practiceButton, active && { backgroundColor: colors.ink }, pressed && { opacity: 0.8 }]}>
+      <Text style={[styles.practiceText, active && { color: colors.white }]}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing(2.5), paddingBottom: spacing(4), gap: spacing(2) },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.25), marginTop: spacing(1) },
-  top: { flex: 1, gap: spacing(0.5) },
-  hello: { ...type.title, fontSize: 28, letterSpacing: -0.8 },
-  daily: { backgroundColor: colors.ink, borderRadius: radius.card, padding: spacing(2.5), gap: spacing(1.5) },
-  dailyMeta: { flexDirection: 'row', justifyContent: 'space-between' },
-  dailyLabel: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.faint },
-  dailyTopic: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.5, color: colors.white },
-  dailyFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing(1) },
-  dailyNote: { ...type.small, color: colors.faint, flex: 1 },
-  dailyFirst: { color: '#C9971F', fontFamily: fonts.semibold },
-  best: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing(2.5), flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), ...shadow },
-  bestScore: { fontFamily: fonts.bold, fontSize: 30, letterSpacing: -1, color: colors.ink },
-  bestButton: { height: 44, borderRadius: radius.pill, backgroundColor: colors.ink, paddingHorizontal: spacing(2), justifyContent: 'center' },
-  bestButtonText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.white },
-  dailyButton: { backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: spacing(2), height: 40, justifyContent: 'center' },
-  dailyButtonText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
-  path: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing(2.75), gap: spacing(2), ...shadow },
-  pathMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  steps: { flexDirection: 'row', gap: 6 },
-  step: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.line },
-  levelTitle: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.5, color: colors.ink },
-  pathButton: { height: 52, borderRadius: radius.pill, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  pathButtonText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.white },
-  section: { ...type.heading, marginTop: spacing(0.5) },
-  practice: { backgroundColor: colors.card, borderRadius: radius.tile, padding: spacing(0.75), ...shadow },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.75), padding: spacing(1.5), minHeight: 44 },
-  mark: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
-  markText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
-  rowTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1), paddingHorizontal: spacing(1.5), paddingBottom: spacing(1.5) },
+  content: { padding: spacing(2.5), paddingTop: spacing(3.5), paddingBottom: spacing(4), gap: spacing(2) },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5) },
+  overline: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: '#6E6E76' },
+  hello: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 34, letterSpacing: -0.9, color: colors.ink },
+  chips: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.card },
+  chipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.ink },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  hero: {
+    backgroundColor: colors.ink, borderRadius: radius.card, padding: spacing(3), alignItems: 'center', gap: 18, overflow: 'hidden',
+  },
+  // Centred on the microphone: label (≈16) + gap (18) + half the halo.
+  waves: { position: 'absolute', left: 0, right: 0, top: spacing(3) + 16 + 18, height: WAVE, alignItems: 'center', justifyContent: 'center' },
+  wave: { position: 'absolute', width: WAVE, height: WAVE, borderRadius: WAVE / 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  heroLabel: { alignSelf: 'flex-start', color: '#9A9AA2' },
+  halo2: { width: 156, height: 156, borderRadius: 78, backgroundColor: 'rgba(255,255,255,0.04)', alignItems: 'center', justifyContent: 'center' },
+  halo1: { width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  mic: { width: 112, height: 112, borderRadius: 56, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  heroTitle: { fontFamily: fonts.semibold, fontSize: 20, letterSpacing: -0.4, color: colors.white },
+  heroText: { fontFamily: fonts.regular, fontSize: 14, color: '#9A9AA2', textAlign: 'center' },
+  daily: { backgroundColor: colors.card, borderRadius: 24, paddingVertical: 18, paddingHorizontal: 20, gap: 10, ...shadow },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  dailyLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dailyTopic: { fontFamily: fonts.semibold, fontSize: 19, lineHeight: 24, letterSpacing: -0.4, color: colors.ink },
+  dailyFoot: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  face: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  faceText: { fontFamily: fonts.semibold, fontSize: 11 },
+  answer: { height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.ink, justifyContent: 'center' },
+  answerText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.white },
+  section: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
+  practice: { flexDirection: 'row', gap: spacing(1) },
+  practiceButton: { flex: 1, height: 48, borderRadius: 16, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  practiceText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1) },
 });

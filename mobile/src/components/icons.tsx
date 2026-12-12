@@ -160,13 +160,12 @@ export function MicArt({ size = 120 }: { size?: number }) {
   );
 }
 
-export function GridIcon({ size = 22, color = '#111' }: IconProps) {
+/** Steps rising to a flag: the speaker's path. */
+export function PathIcon({ size = 22, color = '#111' }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={4} y={4} width={7} height={7} rx={2} stroke={color} strokeWidth={1.6} />
-      <Rect x={13} y={4} width={7} height={7} rx={2} stroke={color} strokeWidth={1.6} />
-      <Rect x={4} y={13} width={7} height={7} rx={2} stroke={color} strokeWidth={1.6} />
-      <Rect x={13} y={13} width={7} height={7} rx={2} stroke={color} strokeWidth={1.6} />
+      <Path d="M3 20h5v-4h5v-4h5" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M18 12V4l3 1.5L18 7" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
