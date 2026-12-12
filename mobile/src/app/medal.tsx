@@ -26,13 +26,11 @@ export default function MedalScreen() {
     const info = AWARDS[award];
     const earned = mine.data?.earned.find((a) => a.id === award);
     const ahead = earned ? undefined : mine.data?.next.find((a) => a.id === award);
-    const next = mine.data?.next.find((a) => a.kind === info.kind);
     big = <AwardMedal award={info} size={96} locked={!!ahead} />;
     title = info.title;
     text = earned?.description ?? ahead?.description ?? '';
     if (ahead) lines.push([t.medals.progress, `${ahead.done ?? 0} / ${ahead.need}`]);
     if (earned?.earnedAt) lines.push([t.medals.earnedAt, formatDate(earned.earnedAt)]);
-    if (earned && next) lines.push([t.medals.next, next.title]);
   }
   if (owner) lines.unshift([t.medals.owner, owner]);
 

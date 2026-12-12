@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
+import { AvatarArt } from '@/components/avatar-art';
 import { t } from '@/i18n/ru';
 import type { Award } from '@/lib/api';
-import { colors, fonts } from '@/theme';
+import { colors } from '@/theme';
 
 type Tier = { fill: string; dark: string; light: string };
 
@@ -67,8 +68,8 @@ export function Medal({ badge, size = 20 }: { badge: string | null | undefined; 
 }
 
 /** The user's initial in a circle, ringed in the badge colour, with the medal in the corner. */
-export function BadgeAvatar({ name, badge, size = 52, onPress }: {
-  name: string; badge: string | null | undefined; size?: number; onPress?: () => void;
+export function BadgeAvatar({ name, badge, size = 52, onPress, avatar }: {
+  name: string; badge: string | null | undefined; size?: number; onPress?: () => void; avatar?: string | null;
 }) {
   const ring = badge ? TIERS[badge]?.fill : undefined;
   const label = [name, badgeName(badge)].filter(Boolean).join(' · ');
@@ -77,7 +78,7 @@ export function BadgeAvatar({ name, badge, size = 52, onPress }: {
       style={({ pressed }) => [{ width: size, height: size }, pressed && { opacity: 0.85 }]}>
       <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2 },
         ring && { borderWidth: 3, borderColor: ring }]}>
-        <Text style={[styles.initial, { fontSize: size * 0.38 }]}>{name[0]?.toUpperCase() ?? '?'}</Text>
+        <AvatarArt value={avatar} size={ring ? size - 6 : size} />
       </View>
       {!!ring && (
         <View style={styles.corner}>
@@ -89,8 +90,7 @@ export function BadgeAvatar({ name, badge, size = 52, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  circle: { backgroundColor: colors.line, alignItems: 'center', justifyContent: 'center' },
-  initial: { fontFamily: fonts.semibold, color: colors.ink },
+  circle: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   corner: { position: 'absolute', right: -6, bottom: -8 },
 });
 

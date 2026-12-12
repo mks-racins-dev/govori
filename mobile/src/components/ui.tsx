@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ReactNode } from 'react';
+import { ReactNode, useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { TourScrollContext } from '@/lib/tour';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
 
 import { BackIcon } from './icons';
@@ -27,14 +28,27 @@ export function Screen({
   footer?: ReactNode;
   bottomInset?: number;
 }) {
+  const scrollRef = useRef<ScrollView>(null);
+  const offset = useRef(0);
+  const tourScroll = useMemo(
+    () => ({ scrollBy: (dy: number) => scrollRef.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }) }),
+    [],
+  );
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       {scroll ? (
+        <TourScrollContext.Provider value={tourScroll}>
         <ScrollView
+          ref={scrollRef}
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            offset.current = e.nativeEvent.contentOffset.y;
+          }}
           contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
           showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
+        </TourScrollContext.Provider>
       ) : (
         <View style={[styles.content, { flex: 1 }]}>{children}</View>
       )}
