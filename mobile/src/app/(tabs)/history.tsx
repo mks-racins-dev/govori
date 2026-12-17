@@ -10,6 +10,7 @@ import { t } from '@/i18n/ru';
 import { api, AttemptSummary } from '@/lib/api';
 import { formatClock } from '@/lib/format';
 import { buildProgress } from '@/lib/progress';
+import { usePullRefresh } from '@/lib/refresh';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, shadow, spacing } from '@/theme';
 
@@ -39,6 +40,7 @@ function byDay(items: AttemptSummary[]) {
 
 export default function History() {
   const attempts = useQuery({ queryKey: ['attempts'], queryFn: api.attempts });
+  const pull = usePullRefresh(attempts.refetch);
   const [filter, setFilter] = useState<string | null>(null);
   const [by, setBy] = useState<'week' | 'month'>('week');
   const categories = useCategories();
@@ -57,7 +59,7 @@ export default function History() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={attempts.isRefetching} onRefresh={() => attempts.refetch()} />}>
+        refreshControl={<RefreshControl {...pull} />}>
         <Text style={styles.title}>{t.history.title}</Text>
 
         {progress && <ProgressChart progress={progress} by={by} onBy={setBy} />}

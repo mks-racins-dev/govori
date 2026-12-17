@@ -304,6 +304,9 @@ export const ru = {
     homeCount: '{passed} из {total}',
     homeContinue: 'Продолжить путь',
     chapterOf: 'Глава {n} из {total}',
+    start: 'Записать речь',
+    passed: 'Уровень пройден.',
+    locked: 'Откроется, когда вы пройдёте текущий уровень. Уровни проходятся обычными записями — нажмите «+» и говорите.',
   },
   personalBest: {
     title: 'Ваш рекорд',

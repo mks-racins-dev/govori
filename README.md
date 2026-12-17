@@ -74,3 +74,4 @@ Configuration is set as Railway variables: `ConnectionStrings__Db`, `Supabase__U
 - Privacy policy and support pages: `https://govori-production.up.railway.app/privacy` and `/support`. Their text is in `AppSettings` (`pages.privacy`, `pages.support`).
 - Build and submit from `mobile/`: `eas build -p ios --profile production`, then `eas submit -p ios --latest`. Then TestFlight, then review.
 - Before review, set `Auth__AllowDevLogin=false`.
+- Before review, set `Review__Username` and `Review__Password` to the demo account given in App Store Connect (see `docs/app-store/listing.md`). Without both, `/auth/password` is not registered and the review login fails with HTTP 404.

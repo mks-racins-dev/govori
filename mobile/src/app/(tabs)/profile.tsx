@@ -12,6 +12,7 @@ import { MANAGE_URL, PlanId, useBilling } from '@/lib/billing';
 import { useAchievements, useLeague } from '@/lib/engagement';
 import { formatDate } from '@/lib/format';
 import { useAvatar } from '@/lib/local-prefs';
+import { usePullRefresh } from '@/lib/refresh';
 import { ProfileTab, setProfileTab, useProfileTab, useTourTarget } from '@/lib/tour';
 import { colors, fonts, shadow, spacing } from '@/theme';
 
@@ -27,6 +28,7 @@ export default function Profile() {
   const league = useLeague();
   const tab = useProfileTab();
   const tabsRef = useTourTarget('profile-tabs');
+  const pull = usePullRefresh(() => Promise.all([me.refetch(), billing.refetch(), awards.refetch(), league.refetch()]));
   const showSubscription = !!billing.data?.enabled;
   const current: ProfileTab = tab === 'subscription' && !showSubscription ? 'overview' : tab;
 
@@ -42,23 +44,16 @@ export default function Profile() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={me.isRefetching}
-            onRefresh={() => {
-              me.refetch();
-              billing.refetch();
-              awards.refetch();
-              league.refetch();
-            }}
-          />
+          <RefreshControl {...pull} />
         }>
         <View style={styles.topBar}>
           <Pressable onPress={() => router.push('/settings')} style={styles.gear} accessibilityRole="button"
             accessibilityLabel={t.settings.title} hitSlop={6}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
               <Circle cx={12} cy={12} r={3} stroke={colors.ink} strokeWidth={1.8} />
-              <Path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"
-                stroke={colors.ink} strokeWidth={1.8} strokeLinecap="round" />
+              <Path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+                stroke={colors.ink} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
             </Svg>
           </Pressable>
         </View>

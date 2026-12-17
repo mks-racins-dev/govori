@@ -19,6 +19,7 @@ import { api } from '@/lib/api';
 import { useBilling } from '@/lib/billing';
 import { recordDaily, timeLeft, useDaily, useLeague } from '@/lib/engagement';
 import { useAvatar } from '@/lib/local-prefs';
+import { usePullRefresh } from '@/lib/refresh';
 import { useTourTarget } from '@/lib/tour';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
@@ -39,6 +40,7 @@ export default function Home() {
   const avatar = useAvatar();
   const dailyRef = useTourTarget('daily');
   const footRef = useTourTarget('daily-foot');
+  const pull = usePullRefresh(() => Promise.all([me.refetch(), daily.refetch(), league.refetch(), billing.refetch()]));
   const [filterOpen, setFilterOpen] = useState(false);
   const [open, setOpen] = useState<'genre' | 'theme' | null>(null);
 
@@ -63,15 +65,7 @@ export default function Home() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={me.isRefetching}
-            onRefresh={() => {
-              me.refetch();
-              daily.refetch();
-              league.refetch();
-              billing.refetch();
-            }}
-          />
+          <RefreshControl {...pull} />
         }>
         <View style={styles.header}>
           <View style={{ flex: 1, gap: 4 }}>

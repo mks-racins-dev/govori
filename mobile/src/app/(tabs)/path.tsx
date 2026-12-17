@@ -1,5 +1,7 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path as SvgPath } from 'react-native-svg';
 
@@ -7,6 +9,7 @@ import { Button, Centered, Muted } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { Levels } from '@/lib/api';
 import { useLevels } from '@/lib/engagement';
+import { usePullRefresh } from '@/lib/refresh';
 import { useTourTarget } from '@/lib/tour';
 import { colors, fonts, spacing } from '@/theme';
 
@@ -28,6 +31,7 @@ type Item =
 export default function PathScreen() {
   const levels = useLevels();
   const [width, setWidth] = useState(0);
+  const pull = usePullRefresh(levels.refetch);
 
   if (!levels.data) {
     return (
@@ -55,7 +59,7 @@ export default function PathScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={levels.isRefetching} onRefresh={() => levels.refetch()} />}>
+        refreshControl={<RefreshControl {...pull} />}>
         <View style={styles.header}>
           <View style={{ gap: 4 }}>
             {current && (
@@ -163,14 +167,26 @@ function Map({ data, width }: { data: Levels; width: number }) {
 function LevelNode({ item, width }: { item: Extract<Item, { kind: 'level' }>; width: number }) {
   const { level, x, y } = item;
 
+  // Levels are passed by ordinary recordings: the current one starts a recording, the others explain themselves.
+  const start = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/topic');
+  };
+  const explain = () => {
+    Haptics.selectionAsync();
+    const body = level.state === 'passed' ? `${t.levels.passed}\n\n${level.hint}` : `${level.hint}\n\n${t.levels.locked}`;
+    Alert.alert(`${level.number}. ${level.title}`, body);
+  };
+
   if (level.state === 'current') {
     return (
       <>
-        <View style={[styles.current, { left: x - CURRENT / 2, top: y - CURRENT / 2 }]}
-          accessibilityLabel={fmt(t.levels.current, { n: level.number })}>
+        <Pressable onPress={start} style={({ pressed }) => [styles.current, { left: x - CURRENT / 2, top: y - CURRENT / 2 },
+          pressed && { transform: [{ scale: 0.94 }] }]}
+          accessibilityRole="button" accessibilityLabel={fmt(t.levels.current, { n: level.number })}>
           <Text style={styles.currentNumber}>{level.number}</Text>
-        </View>
-        <View style={[styles.bubble, { top: y + CURRENT / 2 + spacing(2), width: width - spacing(4), left: spacing(2) }]}>
+        </Pressable>
+        <Pressable onPress={start} style={[styles.bubble, { top: y + CURRENT / 2 + spacing(2), width: width - spacing(4), left: spacing(2) }]}>
           <Text style={styles.bubbleLabel}>{fmt(t.levels.current, { n: level.number })}</Text>
           <Text style={styles.bubbleTitle}>{level.title}</Text>
           <Text style={styles.bubbleHint}>{level.hint}</Text>
@@ -182,7 +198,10 @@ function LevelNode({ item, width }: { item: Extract<Item, { kind: 'level' }>; wi
               <Text style={styles.progressText}>{fmt(t.levels.progress, { done: level.progress, need: level.required })}</Text>
             </View>
           )}
-        </View>
+          <View style={styles.go}>
+            <Text style={styles.goText}>{t.levels.start}</Text>
+          </View>
+        </Pressable>
       </>
     );
   }
@@ -190,8 +209,10 @@ function LevelNode({ item, width }: { item: Extract<Item, { kind: 'level' }>; wi
   const passed = level.state === 'passed';
   return (
     <>
-      <View style={[styles.node, passed ? styles.passed : styles.locked, { left: x - NODE / 2, top: y - NODE / 2 }]}
-        accessibilityLabel={`${level.number}. ${level.title}`}>
+      <Pressable onPress={explain}
+        style={({ pressed }) => [styles.node, passed ? styles.passed : styles.locked, { left: x - NODE / 2, top: y - NODE / 2 },
+          pressed && { opacity: 0.7 }]}
+        accessibilityRole="button" accessibilityLabel={`${level.number}. ${level.title}`}>
         {passed ? (
           <Svg width={22} height={22} viewBox="0 0 24 24">
             <SvgPath d="m5 12.5 4.5 4.5L19 7.5" stroke={colors.white} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -199,7 +220,7 @@ function LevelNode({ item, width }: { item: Extract<Item, { kind: 'level' }>; wi
         ) : (
           <Text style={styles.nodeText}>{level.number}</Text>
         )}
-      </View>
+      </Pressable>
       <Text style={[styles.nodeLabel, { left: x - 70, top: y + NODE / 2 + 6 }, passed && { color: colors.ink }]} numberOfLines={1}>
         {level.title}
       </Text>
@@ -243,5 +264,7 @@ const styles = StyleSheet.create({
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#EDEDF0', overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3, backgroundColor: BLUE },
+  go: { alignSelf: 'flex-start', marginTop: 8, height: 40, paddingHorizontal: 18, borderRadius: 20, backgroundColor: colors.ink, justifyContent: 'center' },
+  goText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.white },
   progressText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.ink },
 });
