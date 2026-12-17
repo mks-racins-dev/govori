@@ -1,12 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { ArrowIcon } from '@/components/icons';
 import { Card, Header, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, PRIVACY_URL, SUPPORT_URL } from '@/lib/api';
+import { dailyKey } from '@/lib/engagement';
+import { remindersEnabled, setRemindersOn } from '@/lib/reminders';
 import { useSession } from '@/lib/session';
 import { tour } from '@/lib/tour';
 import { colors, spacing, type } from '@/theme';
@@ -39,6 +42,25 @@ export default function Settings() {
       },
     ]);
 
+  // null until the phone answers whether notifications are allowed.
+  const [reminders, setReminders] = useState<boolean | null>(null);
+  useEffect(() => {
+    remindersEnabled().then(setReminders);
+  }, []);
+  const toggleReminders = async (on: boolean) => {
+    setReminders(on);
+    const result = await setRemindersOn(on);
+    if (result === 'blocked') {
+      setReminders(false);
+      Alert.alert(t.settings.reminders, t.settings.remindersBlocked, [
+        { text: t.common.cancel, style: 'cancel' },
+        { text: t.settings.openSettings, onPress: () => Linking.openSettings() },
+      ]);
+    }
+    // Planning again goes through the day's topic, which knows whether today is already answered.
+    queryClient.invalidateQueries({ queryKey: dailyKey });
+  };
+
   const nickname = me.data?.nickname;
   return (
     <Screen>
@@ -53,6 +75,18 @@ export default function Settings() {
           tour.start();
         }} />
       </Card>
+      {Platform.OS !== 'web' && (
+        <Card style={styles.group}>
+          <View style={styles.row}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={type.body}>{t.settings.reminders}</Text>
+              <Text style={[type.small, { color: colors.muted }]}>{t.settings.remindersHint}</Text>
+            </View>
+            <Switch value={reminders ?? false} disabled={reminders === null} onValueChange={toggleReminders}
+              trackColor={{ true: colors.ink }} />
+          </View>
+        </Card>
+      )}
       <Card style={styles.group}>
         <Row label={t.profile.support} onPress={() => WebBrowser.openBrowserAsync(SUPPORT_URL)} />
         <Row label={t.profile.privacy} last onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />

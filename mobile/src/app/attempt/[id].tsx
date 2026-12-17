@@ -10,6 +10,7 @@ import { fmt, t } from '@/i18n/ru';
 import { api, Criterion, Evaluation, Metrics, RubricKey, SubScores, TechniqueAdvice } from '@/lib/api';
 import { isOutOfRecordings, useBilling } from '@/lib/billing';
 import { achievementsKey, dailyKey, leagueKey, levelsKey } from '@/lib/engagement';
+import { askForReminders } from '@/lib/reminders';
 import { formatDate } from '@/lib/format';
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
@@ -54,6 +55,8 @@ export default function AttemptScreen() {
     queryClient.invalidateQueries({ queryKey: levelsKey });
     queryClient.invalidateQueries({ queryKey: leagueKey });
     queryClient.invalidateQueries({ queryKey: achievementsKey });
+    // The first finished recording is when reminders make sense; granting them plans them via the day's topic.
+    askForReminders().then(() => queryClient.invalidateQueries({ queryKey: dailyKey }));
   }, [done, queryClient]);
   // No delete while the report is being made: the worker is still writing it.
   const header = (

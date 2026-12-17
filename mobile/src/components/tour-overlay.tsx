@@ -2,18 +2,9 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  Easing,
-  FadeIn,
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { fmt, t } from '@/i18n/ru';
 import { locate, ProfileTab, Rect, setProfileTab, tour, useTourStep } from '@/lib/tour';
@@ -35,30 +26,24 @@ const STEPS: Step[] = [
 ];
 
 const DIM = 'rgba(8, 8, 10, 0.74)';
-const EASE = { duration: 460, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 const GAP = 14;
 const CARD_X = spacing(2.5);
+
+/** The whole screen with a rounded rectangle cut out of it (even-odd fill). */
+function dimPath(W: number, H: number, hole: (Rect & { r: number }) | null) {
+  const outer = `M0 0H${W}V${H}H0Z`;
+  if (!hole) return outer;
+  const { x, y, w, h } = hole;
+  const r = Math.min(hole.r, w / 2, h / 2);
+  return `${outer} M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}`
+    + `H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+}
 
 export function TourOverlay() {
   const step = useTourStep();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [hole, setHole] = useState<(Rect & { r: number; step: number }) | null>(null);
-
-  const x = useSharedValue(W / 2);
-  const y = useSharedValue(H / 2);
-  const w = useSharedValue(0);
-  const h = useSharedValue(0);
-  const r = useSharedValue(0);
-  const glow = useSharedValue(0);
-
-  // The ring pulses only while the tour is shown.
-  const active = step !== null;
-  useEffect(() => {
-    if (!active) return;
-    glow.value = withRepeat(withSequence(withTiming(1, { duration: 1100 }), withTiming(0, { duration: 1100 })), -1);
-    return () => cancelAnimation(glow);
-  }, [active, glow]);
 
   useEffect(() => {
     if (step === null) return;
@@ -77,34 +62,12 @@ export function TourOverlay() {
             r: s.round ? (found.h + pad * 2) / 2 : s.radius ?? radius.card + pad,
           }
         : { x: W / 2, y: H * 0.4, w: 0, h: 0, r: 0 };
-      x.value = withTiming(next.x, EASE);
-      y.value = withTiming(next.y, EASE);
-      w.value = withTiming(next.w, EASE);
-      h.value = withTiming(next.h, EASE);
-      r.value = withTiming(next.r, EASE);
       setHole({ ...next, step });
     })();
     return () => {
       cancelled = true;
     };
-  }, [step, W, H, x, y, w, h, r]);
-
-  // The dim is four plain rectangles around the hole: cheap to animate and drawn reliably on iOS.
-  const dimTop = useAnimatedStyle(() => ({ left: 0, right: 0, top: 0, height: Math.max(y.value, 0) }));
-  const dimBottom = useAnimatedStyle(() => ({ left: 0, right: 0, top: y.value + h.value, bottom: 0 }));
-  const dimLeft = useAnimatedStyle(() => ({ left: 0, top: y.value, height: h.value, width: Math.max(x.value, 0) }));
-  const dimRight = useAnimatedStyle(() => ({ left: x.value + w.value, right: 0, top: y.value, height: h.value }));
-  const ringStyle = useAnimatedStyle(() => {
-    const grow = 3 + glow.value * 5;
-    return {
-      left: x.value - grow,
-      top: y.value - grow,
-      width: w.value + grow * 2,
-      height: h.value + grow * 2,
-      borderRadius: r.value + grow,
-      opacity: w.value > 0 ? 0.55 - glow.value * 0.4 : 0,
-    };
-  });
+  }, [step, W, H]);
 
   if (step === null) return null;
   const s = STEPS[step];
@@ -137,10 +100,14 @@ export function TourOverlay() {
 
   return (
     <Animated.View entering={FadeIn.duration(280)} style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true}>
-      {[dimTop, dimBottom, dimLeft, dimRight].map((st, i) => (
-        <Animated.View key={i} pointerEvents="none" style={[styles.dim, st]} />
-      ))}
-      <Animated.View pointerEvents="none" style={[styles.ring, ringStyle]} />
+      {/* One still shape with a rounded cut-out: nothing behind the card moves or blinks. */}
+      <Svg pointerEvents="none" width={W} height={H} style={StyleSheet.absoluteFill}>
+        <Path d={dimPath(W, H, lit && lit.w > 0 ? lit : null)} fill={DIM} fillRule="evenodd" />
+      </Svg>
+      {lit && lit.w > 0 && (
+        <View pointerEvents="none" style={[styles.ring,
+          { left: lit.x - 3, top: lit.y - 3, width: lit.w + 6, height: lit.h + 6, borderRadius: lit.r + 3 }]} />
+      )}
 
       {lit && (
         <Animated.View
@@ -188,8 +155,7 @@ export function TourOverlay() {
 }
 
 const styles = StyleSheet.create({
-  dim: { position: 'absolute', backgroundColor: DIM },
-  ring: { position: 'absolute', borderWidth: 2, borderColor: colors.white },
+  ring: { position: 'absolute', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)' },
   card: {
     position: 'absolute',
     left: CARD_X,

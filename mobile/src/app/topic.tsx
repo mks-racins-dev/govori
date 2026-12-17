@@ -3,13 +3,14 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { MicArt, ShuffleIcon } from '@/components/icons';
 import { Badge, Button, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, Topic } from '@/lib/api';
 import { isOutOfRecordings, useBilling } from '@/lib/billing';
-import { colors, radius, shadow, spacing, type } from '@/theme';
+import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
 
 const MAX_REROLLS = 2;
 
@@ -25,6 +26,8 @@ export default function TopicScreen() {
   const [rerolls, setRerolls] = useState(0);
   const [exclude, setExclude] = useState<number | undefined>();
   const [secondsLeft, setSecondsLeft] = useState(prepSeconds(1));
+  // Paused prep: the countdown waits for as long as the topic needs thinking over.
+  const [paused, setPaused] = useState(false);
   const billing = useBilling();
 
   // Nothing left to record with: the paywall opens before the user spends effort on a topic.
@@ -58,9 +61,19 @@ export default function TopicScreen() {
   useEffect(() => {
     if (!topic.data || blocked) return;
     setSecondsLeft(prepSeconds(topic.data.difficulty));
+    setPaused(false);
+  }, [topic.data, blocked]);
+
+  useEffect(() => {
+    if (!topic.data || blocked || paused) return;
     const id = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
     return () => clearInterval(id);
-  }, [topic.data, blocked]);
+  }, [topic.data, blocked, paused]);
+
+  const togglePause = () => {
+    Haptics.selectionAsync();
+    setPaused((p) => !p);
+  };
 
   useEffect(() => {
     if (secondsLeft <= 0 && topic.data) start();
@@ -108,10 +121,33 @@ export default function TopicScreen() {
                 <Difficulty level={topic.data.difficulty} />
               </View>
               <Text style={[type.title, styles.topic]}>{topic.data.text}</Text>
+              {/* The technique this topic is made for; legacy topics have none. */}
+              {!!topic.data.technique && (
+                <View style={styles.tip}>
+                  <Text style={styles.tipLabel}>{`${t.topic.technique} · ${topic.data.technique}`}</Text>
+                  {!!topic.data.hint && <Text style={styles.tipText}>{topic.data.hint}</Text>}
+                </View>
+              )}
               <View style={styles.track}>
-                <View style={[styles.trackFill, { width: `${prepProgress * 100}%` }]} />
+                <View style={[styles.trackFill, paused && { backgroundColor: colors.faint }, { width: `${prepProgress * 100}%` }]} />
               </View>
-              <Text style={[type.small, { textAlign: 'center' }]}>{fmt(t.topic.autoStart, { s: Math.max(secondsLeft, 0) })}</Text>
+              <View style={styles.prepRow}>
+                <Text style={[type.small, { flex: 1 }]}>
+                  {paused ? t.topic.paused : fmt(t.topic.autoStart, { s: Math.max(secondsLeft, 0) })}
+                </Text>
+                <Pressable onPress={togglePause} hitSlop={10} accessibilityRole="button"
+                  accessibilityLabel={paused ? t.topic.resume : t.topic.pause}
+                  style={({ pressed }) => [styles.pause, paused && styles.pauseOn, pressed && { transform: [{ scale: 0.92 }] }]}>
+                  <Svg width={14} height={14} viewBox="0 0 24 24">
+                    {paused ? (
+                      <Path d="M7 4.5v15l12.5-7.5L7 4.5Z" fill={colors.white} />
+                    ) : (
+                      <Path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z" fill={colors.ink} />
+                    )}
+                  </Svg>
+                  <Text style={[styles.pauseText, paused && { color: colors.white }]}>{paused ? t.topic.resume : t.topic.pause}</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
 
@@ -152,5 +188,15 @@ const styles = StyleSheet.create({
   track: { height: 2, backgroundColor: colors.line, borderRadius: 1, overflow: 'hidden', marginTop: spacing(1) },
   trackFill: { height: 2, backgroundColor: colors.ink },
   reroll: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing(1) },
+  tip: { backgroundColor: colors.fill, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14, gap: 4 },
+  tipLabel: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.ink },
+  tipText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
+  prepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5) },
+  pause: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17,
+    backgroundColor: colors.fill,
+  },
+  pauseOn: { backgroundColor: colors.ink },
+  pauseText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.ink },
   footer: { padding: spacing(2.5), paddingBottom: spacing(5) },
 });
