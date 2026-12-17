@@ -58,6 +58,7 @@
         }
       ],
       "expo-secure-store",
+      "./plugins/without-push.js",
       "expo-notifications",
       "expo-apple-authentication",
       "expo-asset"
