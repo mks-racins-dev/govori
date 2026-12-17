@@ -1,13 +1,16 @@
 import * as Haptics from 'expo-haptics';
 import { router, Tabs } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { ComponentProps, useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HomeIcon, JourneyIcon, PathIcon, PlusIcon, UserIcon } from '@/components/icons';
 import { t } from '@/i18n/ru';
 import { TourOverlay } from '@/components/tour-overlay';
+import { useDaily } from '@/lib/engagement';
 import { tutorialSeen } from '@/lib/local-prefs';
+import { scheduleReminders } from '@/lib/reminders';
 import { tour, useTourTarget } from '@/lib/tour';
 import { colors, fonts, spacing } from '@/theme';
 
@@ -20,7 +23,31 @@ const TABS = {
   profile: { label: t.tabs.profile, Icon: UserIcon },
 } as const;
 
+/** Plans the topic-of-the-day reminders again whenever the day's topic loads. */
+function useReminders() {
+  const daily = useDaily();
+  const answered = daily.data ? !!daily.data.mine : null;
+  useEffect(() => {
+    if (answered !== null) scheduleReminders(answered);
+  }, [answered, daily.dataUpdatedAt]);
+}
+
+/** Opens the day's topic from a tapped reminder. Native only: the web has no notification responses. */
+function ReminderOpener() {
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const url = response?.notification.request.content.data?.url;
+    if (url === '/daily') {
+      router.push('/daily');
+      Notifications.clearLastNotificationResponse();
+    }
+  }, [response]);
+  return null;
+}
+
 export default function TabsLayout() {
+  useReminders();
+
   // First launch: a short walkthrough of the app.
   useEffect(() => {
     if (tutorialSeen.get()) return;
@@ -37,6 +64,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="profile" />
     </Tabs>
     <TourOverlay />
+    {Platform.OS !== 'web' && <ReminderOpener />}
     </View>
   );
 }

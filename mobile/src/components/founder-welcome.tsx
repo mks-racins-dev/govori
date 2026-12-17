@@ -18,6 +18,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { Medal } from '@/components/medal';
 import { t } from '@/i18n/ru';
+import { useTourStep } from '@/lib/tour';
 import { colors, fonts, radius, spacing } from '@/theme';
 
 const GOLD = '#C9971F';
@@ -72,7 +73,9 @@ function Spark({ top, left, size, delay }: (typeof SPARKS)[number]) {
  */
 export function FounderWelcome({ plan }: { plan: string | null | undefined }) {
   const [dismissed, setDismissed] = useState(seen.get);
-  const open = plan === 'founder' && !dismissed;
+  // Waits for the tour to end, so the two never cover each other.
+  const touring = useTourStep() !== null;
+  const open = plan === 'founder' && !dismissed && !touring;
   const scale = useSharedValue(0);
   const spin = useSharedValue(0);
 

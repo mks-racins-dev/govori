@@ -50,3 +50,11 @@ export const tutorialSeen = {
   get: () => read(TUTORIAL) === '1',
   set: () => write(TUTORIAL, '1'),
 };
+
+const REMINDERS_OFF = 'govori-reminders-off';
+
+/** Whether the user turned the topic-of-the-day reminders off in the settings. */
+export const remindersOff = {
+  get: () => read(REMINDERS_OFF) === '1',
+  set: (off: boolean) => write(REMINDERS_OFF, off ? '1' : ''),
+};

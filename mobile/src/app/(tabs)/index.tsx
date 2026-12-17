@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
-  Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming,
+  cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
@@ -20,7 +20,7 @@ import { useBilling } from '@/lib/billing';
 import { recordDaily, timeLeft, useDaily, useLeague } from '@/lib/engagement';
 import { useAvatar } from '@/lib/local-prefs';
 import { usePullRefresh } from '@/lib/refresh';
-import { useTourTarget } from '@/lib/tour';
+import { useTourStep, useTourTarget } from '@/lib/tour';
 import { useCategories } from '@/lib/use-categories';
 import { colors, fonts, radius, shadow, spacing, type } from '@/theme';
 
@@ -184,12 +184,16 @@ export default function Home() {
 const WAVE = 156;
 const WAVE_MS = 4200;
 
-/** Rings that slowly spread from the microphone like sound, staggered; still for people who turned motion down. */
+/**
+ * Rings that slowly spread from the microphone like sound, staggered; still for people who turned motion down,
+ * and during the tour, where motion behind the dim only distracts.
+ */
 function Waves() {
   const reduced = useReducedMotion();
+  const touring = useTourStep() !== null;
   return (
     <View pointerEvents="none" style={styles.waves}>
-      {[0, 1, 2].map((i) => <Wave key={i} delay={(WAVE_MS / 3) * i} still={reduced} index={i} />)}
+      {[0, 1, 2].map((i) => <Wave key={i} delay={(WAVE_MS / 3) * i} still={reduced || touring} index={i} />)}
     </View>
   );
 }
@@ -197,9 +201,15 @@ function Waves() {
 function Wave({ delay, still, index }: { delay: number; still: boolean; index: number }) {
   const p = useSharedValue(still ? 0.35 + index * 0.3 : 0);
   useEffect(() => {
-    if (still) return;
+    if (still) {
+      cancelAnimation(p);
+      p.value = 0.35 + index * 0.3;
+      return;
+    }
+    p.value = 0;
     p.value = withDelay(delay, withRepeat(withTiming(1, { duration: WAVE_MS, easing: Easing.out(Easing.quad) }), -1, false));
-  }, [p, delay, still]);
+    return () => cancelAnimation(p);
+  }, [p, delay, still, index]);
   const style = useAnimatedStyle(() => ({
     opacity: still ? 0.5 : (1 - p.value) * 0.9,
     transform: [{ scale: 1 + p.value * 2.1 }],
