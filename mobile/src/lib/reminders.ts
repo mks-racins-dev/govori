@@ -19,11 +19,11 @@ const DAY = 86_400_000;
 /** A whole number for a calendar day, the same wherever in the day it is taken. */
 const dayNumber = (d: Date) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
 
-/** A stable pseudo-random number for a day, so planning again keeps the same hour. */
+/** A stable pseudo-random non-negative number for a day, so planning again keeps the same hour. */
 function hash(n: number) {
   let x = (n * 2654435761) >>> 0;
   x ^= x >>> 16;
-  return x;
+  return x >>> 0; // ^= leaves a signed number; a negative one would index outside the arrays
 }
 
 /** The order the texts take: shuffled once, so no text comes back until all have been shown. */

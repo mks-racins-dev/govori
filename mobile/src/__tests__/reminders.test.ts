@@ -1,0 +1,52 @@
+import * as Notifications from 'expo-notifications';
+
+import { t } from '@/i18n/ru';
+import { scheduleReminders } from '@/lib/reminders';
+
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn(async () => ({ status: 'granted', canAskAgain: true })),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => {}),
+  scheduleNotificationAsync: jest.fn(async () => 'id'),
+  SchedulableTriggerInputTypes: { DATE: 'date' },
+}));
+jest.mock('@/lib/local-prefs', () => ({ remindersOff: { get: () => false, set: jest.fn() } }));
+
+const schedule = Notifications.scheduleNotificationAsync as jest.Mock;
+
+/** The reminders planned when the app is opened at `now`. */
+async function planAt(now: Date) {
+  jest.setSystemTime(now);
+  schedule.mockClear();
+  await scheduleReminders(false);
+  return schedule.mock.calls.map(([request]) => ({
+    title: request.content.title as string,
+    date: request.trigger.date as Date,
+  }));
+}
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+// An invalid date crashes the iOS app natively, where no try/catch can stop it.
+test('every reminder of a year has a valid future date on a reminder day and hour', async () => {
+  for (let i = 0; i < 365; i++) {
+    const now = new Date(2026, 11, 17 + i, 9);
+    const planned = await planAt(now);
+    expect(planned).toHaveLength(12);
+    for (const { date } of planned) {
+      expect(date.getTime()).toBeGreaterThan(now.getTime());
+      expect([1, 3, 5]).toContain(date.getDay());
+      expect([16, 19]).toContain(date.getHours());
+    }
+  }
+});
+
+test('no text comes back until all have been shown', async () => {
+  const byDay = new Map<number, string>();
+  for (const i of [0, 28]) {
+    for (const { date, title } of await planAt(new Date(2026, 11, 17 + i, 9))) byDay.set(date.getTime(), title);
+  }
+  const titles = [...byDay.values()].slice(0, t.reminders.length);
+  expect(new Set(titles).size).toBe(t.reminders.length);
+});
