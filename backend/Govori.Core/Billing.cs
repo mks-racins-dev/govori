@@ -39,6 +39,19 @@ public static class Billing
     public static DateTime NextMonthStart(DateTime utc) => new DateTime(utc.Year, utc.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
 }
 
+/// <summary>What an upload was paid with.</summary>
+public enum Charge
+{
+    /// <summary>Nothing left to pay with.</summary>
+    Refused,
+
+    /// <summary>A subscription's quota or a pack, or billing is off.</summary>
+    Paid,
+
+    /// <summary>The free recording.</summary>
+    Free,
+}
+
 /// <summary>A subscription the store knows of; it may have expired.</summary>
 public record StoreSubscription(string ProductId, DateTime? ExpiresAt);
 
