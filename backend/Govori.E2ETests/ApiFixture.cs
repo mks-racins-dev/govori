@@ -141,26 +141,42 @@ public sealed class FakeEvaluator : ISpeechEvaluator
     private int _calls;
     public int Calls => Volatile.Read(ref _calls);
 
+    private int _running;
+    private TaskCompletionSource? _hold;
+
+    /// <summary>Evaluations waiting for <see cref="Release"/> right now.</summary>
+    public int Running => Volatile.Read(ref _running);
+
+    /// <summary>Makes evaluations wait until <see cref="Release"/>, so tests can see how many run at once.</summary>
+    public void Hold() => _hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    public void Release() => Interlocked.Exchange(ref _hold, null)?.TrySetResult();
+
     public void FailNext(int times) => _failuresLeft = times;
 
     /// <summary>The next evaluations come back without review text, as when the model leaves it empty.</summary>
     public void OmitReviewNext(int times) => _missingReviewsLeft = times;
 
-    public Task<Evaluated> EvaluateAsync(EvaluationRequest request, CancellationToken ct)
+    public async Task<Evaluated> EvaluateAsync(EvaluationRequest request, CancellationToken ct)
     {
         Interlocked.Increment(ref _calls);
+        if (Volatile.Read(ref _hold) is { } hold)
+        {
+            Interlocked.Increment(ref _running);
+            try { await hold.Task.WaitAsync(ct); }
+            finally { Interlocked.Decrement(ref _running); }
+        }
         if (Interlocked.Decrement(ref _failuresLeft) >= 0) throw new HttpRequestException("AI provider is down (simulated)");
         var result = new EvaluationResult(Score, null, "Хорошее выступление.",
             ["Чёткий старт"], ["Меньше «ну»"], ["Начинайте с главной мысли"],
             new Rubric(new Criterion(2, "e", ""), new Criterion(2, "e", ""), new Criterion(2, "e", ""),
                 new Criterion(1, "e", "fix"), new Criterion(1, "e", "fix")),
             new Skeleton("p", "r", null, "c"));
-        if (Interlocked.Decrement(ref _missingReviewsLeft) >= 0) return Task.FromResult(new Evaluated(result, null));
+        if (Interlocked.Decrement(ref _missingReviewsLeft) >= 0) return new Evaluated(result, null);
 
         var n = Interlocked.Increment(ref _reviews);
         var prev = request.Previous?.Score.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none";
         var recent = string.Join(",", request.RecentReviews.Select(r => r.Split(' ')[0]));
-        return Task.FromResult(new Evaluated(result, $"review#{n} prev={prev} recent=[{recent}]"));
+        return new Evaluated(result, $"review#{n} prev={prev} recent=[{recent}]");
     }
 }
 
