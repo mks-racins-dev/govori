@@ -19,7 +19,10 @@ public class User
     public int UsageMonth { get; set; }
     public int UsedThisMonth { get; set; }
 
-    /// <summary>Free recordings used; never given back, even when the attempt is deleted.</summary>
+    /// <summary>
+    /// Free recordings used. Given back only when no speech was heard or the upload failed, never when the
+    /// attempt is deleted.
+    /// </summary>
     public int FreeUsed { get; set; }
 
     /// <summary>The account existed while the app was paid: recordings are free for good (<see cref="Billing.FounderPlan"/>).</summary>
@@ -130,6 +133,9 @@ public class Attempt
     public Topic? Topic { get; set; }
     public string AudioKey { get; set; } = "";
     public int DurationSec { get; set; }
+
+    /// <summary>The attempt took the user's free recording. Cleared when it is given back, so that happens once.</summary>
+    public bool UsedFreeRecording { get; set; }
     public AttemptStatus Status { get; set; }
     public string? Transcript { get; set; }
     public string? FailureReason { get; set; }

@@ -133,7 +133,8 @@ public static class Endpoints
             if (await db.Attempts.CountAsync(a => a.UserId == userId && a.CreatedAt > since, ct) >= DailyAttemptLimit)
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             // No recordings left: the app opens the paywall. Charged last, once the upload is known to be valid.
-            if (!await billing.TryChargeAsync(userId, ct))
+            var charge = await billing.ChargeAsync(userId, ct);
+            if (charge == Charge.Refused)
                 return Results.StatusCode(StatusCodes.Status402PaymentRequired);
 
             var attempt = new Attempt
@@ -142,16 +143,27 @@ public static class Endpoints
                 UserId = userId,
                 TopicId = topicId,
                 DurationSec = Math.Clamp(durationSec, 0, 120),
+                UsedFreeRecording = charge == Charge.Free,
                 Status = AttemptStatus.Processing,
                 CreatedAt = DateTime.UtcNow,
             };
             attempt.AudioKey = $"{userId}/{attempt.Id}.m4a";
 
-            await using (var stream = audio.OpenReadStream())
-                await storage.SaveAsync(attempt.AudioKey, stream, ct);
+            try
+            {
+                await using (var stream = audio.OpenReadStream())
+                    await storage.SaveAsync(attempt.AudioKey, stream, ct);
 
-            db.Attempts.Add(attempt);
-            await db.SaveChangesAsync(ct);
+                db.Attempts.Add(attempt);
+                await db.SaveChangesAsync(ct);
+            }
+            catch when (charge == Charge.Free)
+            {
+                // The app offers to send the recording again, which needs the free one back. Not cancelled with
+                // the request: a dropped connection is one of the ways to get here.
+                await billing.RefundUnsavedFreeAsync(userId, CancellationToken.None);
+                throw;
+            }
             EvaluationWorker.Wake();
             return Results.Ok(new { id = attempt.Id });
         }).DisableAntiforgery();

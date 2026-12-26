@@ -99,9 +99,9 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ICo
     /// Takes one recording from the user's allowance: the subscription's monthly quota first, then packs, then
     /// the free recording. Each step is one conditional update, so two uploads at once can't both take the last one.
     /// </summary>
-    public async Task<bool> TryChargeAsync(Guid userId, CancellationToken ct)
+    public async Task<Charge> ChargeAsync(Guid userId, CancellationToken ct)
     {
-        if (store is null) return true;
+        if (store is null) return Charge.Paid;
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var now = DateTime.UtcNow;
         // No active plan stored: the store is asked first, which also catches a purchase whose sync from the
@@ -122,16 +122,36 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ICo
                 taken = await db.Users
                     .Where(u => u.Id == userId && u.UsageMonth == month && u.UsedThisMonth < limit)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.UsedThisMonth, u => u.UsedThisMonth + 1), ct);
-            if (taken > 0) return true;
+            if (taken > 0) return Charge.Paid;
         }
 
         if (await db.Users.Where(u => u.Id == userId && u.ExtraRecordings > 0)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.ExtraRecordings, u => u.ExtraRecordings - 1), ct) > 0)
-            return true;
+            return Charge.Paid;
 
         return await db.Users.Where(u => u.Id == userId && u.FreeUsed < Billing.FreeRecordings)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.FreeUsed, u => u.FreeUsed + 1), ct) > 0;
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.FreeUsed, u => u.FreeUsed + 1), ct) > 0
+            ? Charge.Free
+            : Charge.Refused;
     }
+
+    /// <summary>
+    /// Gives back the free recording an attempt took. Clearing the attempt's mark and lowering the count are one
+    /// statement, so processing the attempt again never gives it back twice.
+    /// </summary>
+    public Task RefundFreeAsync(Guid attemptId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH refunded AS (
+                UPDATE "Attempts" SET "UsedFreeRecording" = FALSE
+                WHERE "Id" = {attemptId} AND "UsedFreeRecording" RETURNING "UserId")
+            UPDATE "Users" SET "FreeUsed" = "FreeUsed" - 1
+            WHERE "Id" IN (SELECT "UserId" FROM refunded) AND "FreeUsed" > 0
+            """, ct);
+
+    /// <summary>Gives back a free recording whose upload failed before the attempt was saved.</summary>
+    public Task RefundUnsavedFreeAsync(Guid userId, CancellationToken ct) =>
+        db.Users.Where(u => u.Id == userId && u.FreeUsed > 0)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.FreeUsed, u => u.FreeUsed - 1), ct);
 
     /// <summary>A store outage must not lock the user out: the stored state is kept and used.</summary>
     private async Task TrySyncAsync(Guid userId, CancellationToken ct)

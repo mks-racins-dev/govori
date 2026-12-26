@@ -76,6 +76,9 @@ namespace Govori.Infrastructure.Migrations
                     b.Property<string>("UnclearWords")
                         .HasColumnType("text");
 
+                    b.Property<bool>("UsedFreeRecording")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
