@@ -133,8 +133,7 @@ public static class Endpoints
             if (await db.Attempts.CountAsync(a => a.UserId == userId && a.CreatedAt > since, ct) >= DailyAttemptLimit)
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             // No recordings left: the app opens the paywall. Charged last, once the upload is known to be valid.
-            var charge = await billing.ChargeAsync(userId, ct);
-            if (charge == Charge.Refused)
+            if (await billing.ChargeAsync(userId, ct) is not { } charge)
                 return Results.StatusCode(StatusCodes.Status402PaymentRequired);
 
             var attempt = new Attempt
@@ -143,7 +142,7 @@ public static class Endpoints
                 UserId = userId,
                 TopicId = topicId,
                 DurationSec = Math.Clamp(durationSec, 0, 120),
-                UsedFreeRecording = charge == Charge.Free,
+                ChargedTo = charge,
                 Status = AttemptStatus.Processing,
                 CreatedAt = DateTime.UtcNow,
             };
@@ -157,11 +156,11 @@ public static class Endpoints
                 db.Attempts.Add(attempt);
                 await db.SaveChangesAsync(ct);
             }
-            catch when (charge == Charge.Free)
+            catch
             {
-                // The app offers to send the recording again, which needs the free one back. Not cancelled with
+                // The app offers to send the recording again, which would be charged a second time. Not cancelled with
                 // the request: a dropped connection is one of the ways to get here.
-                await billing.RefundUnsavedFreeAsync(userId, CancellationToken.None);
+                await billing.GiveBackAsync(userId, charge, attempt.CreatedAt, CancellationToken.None);
                 throw;
             }
             EvaluationWorker.Wake();

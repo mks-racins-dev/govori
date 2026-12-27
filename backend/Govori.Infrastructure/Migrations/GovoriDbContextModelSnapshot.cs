@@ -46,6 +46,9 @@ namespace Govori.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("ChargedTo")
+                        .HasColumnType("integer");
+
                     b.Property<double?>("Clarity")
                         .HasColumnType("double precision");
 
@@ -75,9 +78,6 @@ namespace Govori.Infrastructure.Migrations
 
                     b.Property<string>("UnclearWords")
                         .HasColumnType("text");
-
-                    b.Property<bool>("UsedFreeRecording")
-                        .HasColumnType("boolean");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");

@@ -98,10 +98,11 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ICo
     /// <summary>
     /// Takes one recording from the user's allowance: the subscription's monthly quota first, then packs, then
     /// the free recording. Each step is one conditional update, so two uploads at once can't both take the last one.
+    /// Returns what it was taken from, or null when nothing is left.
     /// </summary>
-    public async Task<Charge> ChargeAsync(Guid userId, CancellationToken ct)
+    public async Task<Charge?> ChargeAsync(Guid userId, CancellationToken ct)
     {
-        if (store is null) return Charge.Paid;
+        if (store is null) return Charge.None;
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var now = DateTime.UtcNow;
         // No active plan stored: the store is asked first, which also catches a purchase whose sync from the
@@ -122,36 +123,59 @@ public class BillingService(GovoriDbContext db, ILogger<BillingService> log, ICo
                 taken = await db.Users
                     .Where(u => u.Id == userId && u.UsageMonth == month && u.UsedThisMonth < limit)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.UsedThisMonth, u => u.UsedThisMonth + 1), ct);
-            if (taken > 0) return Charge.Paid;
+            if (taken > 0) return Charge.Plan;
         }
 
         if (await db.Users.Where(u => u.Id == userId && u.ExtraRecordings > 0)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.ExtraRecordings, u => u.ExtraRecordings - 1), ct) > 0)
-            return Charge.Paid;
+            return Charge.Pack;
 
         return await db.Users.Where(u => u.Id == userId && u.FreeUsed < Billing.FreeRecordings)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.FreeUsed, u => u.FreeUsed + 1), ct) > 0
             ? Charge.Free
-            : Charge.Refused;
+            : null;
     }
 
     /// <summary>
-    /// Gives back the free recording an attempt took. Clearing the attempt's mark and lowering the count are one
-    /// statement, so processing the attempt again never gives it back twice.
+    /// Gives the attempt's recording back to where it was taken from. Clearing the attempt's mark and changing the
+    /// allowance are one transaction, so processing the attempt again never gives it back twice.
     /// </summary>
-    public Task RefundFreeAsync(Guid attemptId, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            WITH refunded AS (
-                UPDATE "Attempts" SET "UsedFreeRecording" = FALSE
-                WHERE "Id" = {attemptId} AND "UsedFreeRecording" RETURNING "UserId")
-            UPDATE "Users" SET "FreeUsed" = "FreeUsed" - 1
-            WHERE "Id" IN (SELECT "UserId" FROM refunded) AND "FreeUsed" > 0
-            """, ct);
+    public async Task RefundAsync(Attempt attempt, CancellationToken ct)
+    {
+        var charge = attempt.ChargedTo;
+        if (charge == Charge.None) return;
+        // A transaction of our own has to run inside the retry strategy the context is set up with.
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var cleared = await db.Attempts.Where(a => a.Id == attempt.Id && a.ChargedTo == charge)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.ChargedTo, Charge.None), ct);
+            if (cleared > 0) await GiveBackAsync(attempt.UserId, charge, attempt.CreatedAt, ct);
+            await tx.CommitAsync(ct);
+        });
+    }
 
-    /// <summary>Gives back a free recording whose upload failed before the attempt was saved.</summary>
-    public Task RefundUnsavedFreeAsync(Guid userId, CancellationToken ct) =>
-        db.Users.Where(u => u.Id == userId && u.FreeUsed > 0)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.FreeUsed, u => u.FreeUsed - 1), ct);
+    /// <summary>Returns one recording to the allowance. Call it directly only when no attempt was saved.</summary>
+    /// <param name="chargedAt">When it was taken: a quota that has started a new month since then is left alone.</param>
+    public async Task GiveBackAsync(Guid userId, Charge charge, DateTime chargedAt, CancellationToken ct)
+    {
+        var user = db.Users.Where(u => u.Id == userId);
+        var month = Billing.Month(chargedAt);
+        switch (charge)
+        {
+            case Charge.Plan:
+                await user.Where(u => u.UsageMonth == month && u.UsedThisMonth > 0)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.UsedThisMonth, u => u.UsedThisMonth - 1), ct);
+                break;
+            case Charge.Pack:
+                await user.ExecuteUpdateAsync(s => s.SetProperty(u => u.ExtraRecordings, u => u.ExtraRecordings + 1), ct);
+                break;
+            case Charge.Free:
+                await user.Where(u => u.FreeUsed > 0)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.FreeUsed, u => u.FreeUsed - 1), ct);
+                break;
+        }
+    }
 
     /// <summary>A store outage must not lock the user out: the stored state is kept and used.</summary>
     private async Task TrySyncAsync(Guid userId, CancellationToken ct)

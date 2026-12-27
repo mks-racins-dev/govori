@@ -58,7 +58,7 @@ export default function AttemptScreen() {
     // The first finished recording is when reminders make sense; granting them plans them via the day's topic.
     askForReminders().then(() => queryClient.invalidateQueries({ queryKey: dailyKey }));
   }, [done, queryClient]);
-  // A free recording without speech is given back, so "another topic" must not lead to the paywall.
+  // A recording without speech is given back, so "another topic" must not lead to the paywall.
   const failed = data?.status === 'Failed';
   useEffect(() => {
     if (failed) queryClient.invalidateQueries({ queryKey: billingKey });

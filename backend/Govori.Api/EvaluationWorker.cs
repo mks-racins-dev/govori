@@ -125,8 +125,8 @@ public class EvaluationWorker(IServiceScopeFactory scopes, IConfiguration config
             if (SpeechAnalyzer.IsNoSpeech(attempt.Transcript, await content.GetAsync(SettingKeys.TranscriptionPrompt, ct)))
             {
                 // Nothing to evaluate: don't send silence to the AI. Retrying the same audio won't help,
-                // so a free recording is given back for another try.
-                await sp.GetRequiredService<BillingService>().RefundFreeAsync(attempt.Id, ct);
+                // so the recording is given back for another try.
+                await sp.GetRequiredService<BillingService>().RefundAsync(attempt, ct);
                 attempt.Transcript = "";
                 attempt.Status = AttemptStatus.Failed;
                 attempt.FailureReason = await content.GetAsync(SettingKeys.NoSpeech, ct);

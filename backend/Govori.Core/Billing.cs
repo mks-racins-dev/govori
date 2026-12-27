@@ -39,17 +39,20 @@ public static class Billing
     public static DateTime NextMonthStart(DateTime utc) => new DateTime(utc.Year, utc.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
 }
 
-/// <summary>What an upload was paid with.</summary>
+/// <summary>What an attempt took from the user's allowance. Stored as a number, so the values must not change.</summary>
 public enum Charge
 {
-    /// <summary>Nothing left to pay with.</summary>
-    Refused,
+    /// <summary>Nothing: billing is off, the recording was given back, or the attempt is older than this record.</summary>
+    None = 0,
 
-    /// <summary>A subscription's quota or a pack, or billing is off.</summary>
-    Paid,
+    /// <summary>One recording of the subscription's monthly quota.</summary>
+    Plan = 1,
+
+    /// <summary>One recording from a bought pack.</summary>
+    Pack = 2,
 
     /// <summary>The free recording.</summary>
-    Free,
+    Free = 3,
 }
 
 /// <summary>A subscription the store knows of; it may have expired.</summary>
