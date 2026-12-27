@@ -64,6 +64,50 @@ public class BillingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Plan_and_pack_recordings_come_back_where_they_came_from_when_no_speech_was_heard()
+    {
+        var (http, userId) = await NewUser(Nothing);
+        api.Store.Set(userId, new([new StoreSubscription("govori_start:monthly", DateTime.UtcNow.AddDays(20))],
+            [new StorePurchase("tx-" + userId, Billing.PackProduct)]));
+        await http.PostAsync("/billing/sync", null);
+        for (var i = 0; i < 7; i++) Assert.Equal(HttpStatusCode.OK, await Upload(http));
+
+        // The plan's eighth and last recording is silent, and so is its retry: one comes back, not two.
+        var silent = await SilentUpload(http);
+        await http.PostAsync($"/attempts/{silent}/retry", null);
+        await WaitUntilDone(http, silent);
+        await AssertAllowance(http, usedThisMonth: 7, extra: 10);
+
+        // With the plan used up, a silent recording is taken from the pack and goes back to it.
+        Assert.Equal(HttpStatusCode.OK, await Upload(http));
+        await SilentUpload(http);
+        await AssertAllowance(http, usedThisMonth: 8, extra: 10);
+    }
+
+    private async Task<Guid> SilentUpload(HttpClient http)
+    {
+        // Let earlier uploads finish first: the fake transcriber's answer is shared.
+        var attempts = await http.GetFromJsonAsync<JsonElement>("/attempts?take=50");
+        foreach (var a in attempts.EnumerateArray()) await WaitUntilDone(http, a.GetProperty("id").GetGuid());
+        api.Transcriber.Next = "";
+        try
+        {
+            var id = await UploadId(http);
+            await WaitUntilDone(http, id);
+            return id;
+        }
+        finally { api.Transcriber.Next = null; }
+    }
+
+    private static async Task AssertAllowance(HttpClient http, int usedThisMonth, int extra)
+    {
+        var status = await Status(http);
+        Assert.Equal(usedThisMonth, status.GetProperty("usedThisMonth").GetInt32());
+        Assert.Equal(extra, status.GetProperty("extraRecordings").GetInt32());
+        Assert.Equal(1, status.GetProperty("freeLeft").GetInt32());
+    }
+
+    [Fact]
     public async Task Free_recording_is_kept_when_the_ai_fails_because_retrying_costs_nothing()
     {
         var (http, _) = await NewUser(Nothing);

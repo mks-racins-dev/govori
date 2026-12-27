@@ -134,8 +134,8 @@ public class Attempt
     public string AudioKey { get; set; } = "";
     public int DurationSec { get; set; }
 
-    /// <summary>The attempt took the user's free recording. Cleared when it is given back, so that happens once.</summary>
-    public bool UsedFreeRecording { get; set; }
+    /// <summary>What the recording was taken from. Cleared when it is given back, so that happens once.</summary>
+    public Charge ChargedTo { get; set; }
     public AttemptStatus Status { get; set; }
     public string? Transcript { get; set; }
     public string? FailureReason { get; set; }
