@@ -50,3 +50,16 @@ test('no text comes back until all have been shown', async () => {
   const titles = [...byDay.values()].slice(0, t.reminders.length);
   expect(new Set(titles).size).toBe(t.reminders.length);
 });
+
+// The app plans again every time the day's topic loads, so a day must not change its reminder.
+test('planning again gives each day the same hour and text', async () => {
+  const byDay = new Map<string, string>();
+  for (let i = 0; i < 365; i++) {
+    for (const { date, title } of await planAt(new Date(2026, 11, 17 + i, 9))) {
+      const day = date.toDateString();
+      const reminder = `${date.getHours()}:00 ${title}`;
+      expect(reminder).toBe(byDay.get(day) ?? reminder);
+      byDay.set(day, reminder);
+    }
+  }
+});
