@@ -37,7 +37,7 @@ test('every reminder of a year has a valid future date on a reminder day and hou
     for (const { date } of planned) {
       expect(date.getTime()).toBeGreaterThan(now.getTime());
       expect([1, 3, 5]).toContain(date.getDay());
-      expect([16, 19]).toContain(date.getHours());
+      expect(date.getHours()).toBe(16);
     }
   }
 });

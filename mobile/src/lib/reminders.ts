@@ -7,7 +7,7 @@ import { remindersOff } from './local-prefs';
 
 
 const DAYS = [1, 3, 5]; // Monday, Wednesday, Friday
-const HOURS = [16, 19];
+const HOUR = 16;
 const WEEKS = 4;
 const DAY = 86_400_000; 
 
@@ -20,9 +20,9 @@ function plan(now: Date, skipToday: boolean) {
     if (!DAYS.includes(day.getDay())) continue;
     if (k === 0 && skipToday) continue;
     // Counts reminder days one by one from a fixed Monday (day 0 was a Thursday, hence + 3),
-    // so planning again gives each day the same hour and text.
+    // so planning again gives each day the same text.
     const seq = Math.floor((dayNumber(day) + 3) / 7) * DAYS.length + DAYS.indexOf(day.getDay());
-    day.setHours(HOURS[seq % HOURS.length], 0, 0, 0);
+    day.setHours(HOUR, 0, 0, 0);
     if (day <= now) continue;
     out.push({ date: day, text: t.reminders[seq % t.reminders.length] });
   }
