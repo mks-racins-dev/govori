@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Govori.Core;
 using Govori.Infrastructure;
@@ -7,66 +8,106 @@ namespace Govori.Api;
 
 /// <summary>
 /// Processes attempts in the Processing state: transcribe, analyze, evaluate (with the review text), save.
-/// The database is the queue, so pending work survives restarts. Single-instance by design.
+/// Several workers run side by side (Evaluation:Workers), each taking one attempt at a time; one user's attempts
+/// still go one by one, because a review looks back at the previous result.
+/// The database is the queue, so pending work survives restarts. Single-instance by design: which users are
+/// being processed is kept in memory.
 /// </summary>
-public class EvaluationWorker(IServiceScopeFactory scopes, ILogger<EvaluationWorker> log) : BackgroundService
+public class EvaluationWorker(IServiceScopeFactory scopes, IConfiguration config, ILogger<EvaluationWorker> log) : BackgroundService
 {
+    private const int DefaultWorkers = 5;
+
+    private sealed record Job(Guid AttemptId, Guid UserId);
+
+    /// <summary>Wakes one idle worker per new attempt.</summary>
     private static readonly SemaphoreSlim Signal = new(0);
-    internal static readonly SemaphoreSlim ProcessingLock = new(1, 1);
+
+    /// <summary>Held while a user's attempt is processed or their recordings are deleted, so the two never overlap.</summary>
+    internal static readonly KeyedLock<Guid> UserLocks = new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Lets one worker at a time choose an attempt, so two never choose the same one.</summary>
+    private readonly SemaphoreSlim _claimGate = new(1, 1);
+
+    /// <summary>Users whose attempt a worker has now. A set; the values mean nothing.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _busyUsers = new();
 
     public static void Wake() => Signal.Release();
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public override void Dispose()
     {
-        while (!stoppingToken.IsCancellationRequested)
+        _claimGate.Dispose();
+        base.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var workers = Math.Max(config.GetValue("Evaluation:Workers", DefaultWorkers), 1);
+        return Task.WhenAll(Enumerable.Range(0, workers).Select(_ => WorkAsync(stoppingToken)));
+    }
+
+    /// <summary>One worker: takes the next attempt, processes it, and looks for another.</summary>
+    private async Task WorkAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
         {
+            Job? job = null;
             // An exception escaping ExecuteAsync stops the whole host, so a database blip must not leave this loop.
             try
             {
-                Guid? next;
-                using (var scope = scopes.CreateScope())
+                job = await ClaimNextAsync(ct);
+                if (job is null)
                 {
-                    var db = scope.ServiceProvider.GetRequiredService<GovoriDbContext>();
-                    next = await db.Attempts.Where(a => a.Status == AttemptStatus.Processing)
-                        .OrderBy(a => a.CreatedAt).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(stoppingToken);
-                }
-
-                if (next is null)
-                {
-                    await Signal.WaitAsync(TimeSpan.FromSeconds(10), stoppingToken);
+                    await Signal.WaitAsync(TimeSpan.FromSeconds(10), ct);
                     continue;
                 }
 
-                await ProcessAsync(next.Value, stoppingToken);
+                await ProcessAsync(job, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
+                // The user stays claimed during the pause, so another worker doesn't retry the same attempt at once.
                 log.LogError(ex, "Evaluation worker loop failed; retrying shortly");
-                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(10), ct);
+            }
+            finally
+            {
+                if (job is not null) _busyUsers.TryRemove(job.UserId, out _);
             }
         }
     }
 
-    private async Task ProcessAsync(Guid attemptId, CancellationToken ct)
+    /// <summary>The oldest pending attempt of a user nobody is working for, now marked as taken; null when there is none.</summary>
+    private async Task<Job?> ClaimNextAsync(CancellationToken ct)
     {
-        await ProcessingLock.WaitAsync(ct);
+        await _claimGate.WaitAsync(ct);
         try
         {
-            await ProcessLockedAsync(attemptId, ct);
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<GovoriDbContext>();
+            // Read before the query: a user released after this is only skipped once, never taken twice.
+            var busy = _busyUsers.Keys.ToList();
+            var job = await db.Attempts.Where(a => a.Status == AttemptStatus.Processing && !busy.Contains(a.UserId))
+                .OrderBy(a => a.CreatedAt).Select(a => new Job(a.Id, a.UserId)).FirstOrDefaultAsync(ct);
+            if (job is not null) _busyUsers.TryAdd(job.UserId, 0);
+            return job;
         }
         finally
         {
-            ProcessingLock.Release();
+            _claimGate.Release();
         }
     }
 
-    private async Task ProcessLockedAsync(Guid attemptId, CancellationToken ct)
+    private async Task ProcessAsync(Job job, CancellationToken ct)
     {
+        using var userLock = await UserLocks.AcquireAsync(job.UserId, ct);
         using var scope = scopes.CreateScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<GovoriDbContext>();
-        var attempt = await db.Attempts.Include(a => a.Topic).Include(a => a.Evaluation).FirstAsync(a => a.Id == attemptId, ct);
+        var attempt = await db.Attempts.Include(a => a.Topic).Include(a => a.Evaluation)
+            .FirstOrDefaultAsync(a => a.Id == job.AttemptId, ct);
+        if (attempt is null) return; // deleted while we waited for the lock
 
         try
         {
@@ -83,7 +124,9 @@ public class EvaluationWorker(IServiceScopeFactory scopes, ILogger<EvaluationWor
             var content = sp.GetRequiredService<IContentProvider>();
             if (SpeechAnalyzer.IsNoSpeech(attempt.Transcript, await content.GetAsync(SettingKeys.TranscriptionPrompt, ct)))
             {
-                // Nothing to evaluate: don't send silence to the AI. Retrying the same audio won't help.
+                // Nothing to evaluate: don't send silence to the AI. Retrying the same audio won't help,
+                // so the recording is given back for another try.
+                await sp.GetRequiredService<BillingService>().RefundAsync(attempt, ct);
                 attempt.Transcript = "";
                 attempt.Status = AttemptStatus.Failed;
                 attempt.FailureReason = await content.GetAsync(SettingKeys.NoSpeech, ct);

@@ -214,7 +214,7 @@ export const ru = {
   settings: {
     title: 'Настройки',
     reminders: 'Напоминания о теме дня',
-    remindersHint: 'Пн, ср и пт — в 16:00 или 19:00',
+    remindersHint: 'Пн, ср и пт — в 16:00',
     remindersBlocked: 'Уведомления выключены в настройках iPhone. Открыть их?',
     openSettings: 'Открыть',
   },

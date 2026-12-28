@@ -8,7 +8,7 @@ import { ChevronIcon, TrashIcon } from '@/components/icons';
 import { Badge, Button, Card, Centered, Header, Muted, Screen } from '@/components/ui';
 import { fmt, t } from '@/i18n/ru';
 import { api, Criterion, Evaluation, Metrics, RubricKey, SubScores, TechniqueAdvice } from '@/lib/api';
-import { isOutOfRecordings, useBilling } from '@/lib/billing';
+import { billingKey, isOutOfRecordings, useBilling } from '@/lib/billing';
 import { achievementsKey, dailyKey, leagueKey, levelsKey } from '@/lib/engagement';
 import { askForReminders } from '@/lib/reminders';
 import { formatDate } from '@/lib/format';
@@ -58,6 +58,11 @@ export default function AttemptScreen() {
     // The first finished recording is when reminders make sense; granting them plans them via the day's topic.
     askForReminders().then(() => queryClient.invalidateQueries({ queryKey: dailyKey }));
   }, [done, queryClient]);
+  // A recording without speech is given back, so "another topic" must not lead to the paywall.
+  const failed = data?.status === 'Failed';
+  useEffect(() => {
+    if (failed) queryClient.invalidateQueries({ queryKey: billingKey });
+  }, [failed, queryClient]);
   // No delete while the report is being made: the worker is still writing it.
   const header = (
     <Header

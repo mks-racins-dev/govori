@@ -41,6 +41,109 @@ public class BillingTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Free_recording_comes_back_once_when_no_speech_was_heard()
+    {
+        var (http, _) = await NewUser(Nothing);
+        api.Transcriber.Next = "";
+        try
+        {
+            var id = await UploadId(http);
+            await WaitUntilDone(http, id);
+            Assert.Equal(1, (await Status(http)).GetProperty("freeLeft").GetInt32());
+
+            // The free recording is taken again; retrying the silent attempt must not bring back this one too.
+            api.Transcriber.Next = null;
+            var second = await UploadId(http);
+            await WaitUntilDone(http, second);
+            Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsync($"/attempts/{id}/retry", null)).StatusCode);
+            await WaitUntilDone(http, id);
+            Assert.Equal(0, (await Status(http)).GetProperty("freeLeft").GetInt32());
+            Assert.Equal(HttpStatusCode.PaymentRequired, await Upload(http));
+        }
+        finally { api.Transcriber.Next = null; }
+    }
+
+    [Fact]
+    public async Task Plan_and_pack_recordings_come_back_where_they_came_from_when_no_speech_was_heard()
+    {
+        var (http, userId) = await NewUser(Nothing);
+        api.Store.Set(userId, new([new StoreSubscription("govori_start:monthly", DateTime.UtcNow.AddDays(20))],
+            [new StorePurchase("tx-" + userId, Billing.PackProduct)]));
+        await http.PostAsync("/billing/sync", null);
+        for (var i = 0; i < 7; i++) Assert.Equal(HttpStatusCode.OK, await Upload(http));
+
+        // The plan's eighth and last recording is silent, and so is its retry: one comes back, not two.
+        var silent = await SilentUpload(http);
+        await http.PostAsync($"/attempts/{silent}/retry", null);
+        await WaitUntilDone(http, silent);
+        await AssertAllowance(http, usedThisMonth: 7, extra: 10);
+
+        // With the plan used up, a silent recording is taken from the pack and goes back to it.
+        Assert.Equal(HttpStatusCode.OK, await Upload(http));
+        await SilentUpload(http);
+        await AssertAllowance(http, usedThisMonth: 8, extra: 10);
+    }
+
+    private async Task<Guid> SilentUpload(HttpClient http)
+    {
+        // Let earlier uploads finish first: the fake transcriber's answer is shared.
+        var attempts = await http.GetFromJsonAsync<JsonElement>("/attempts?take=50");
+        foreach (var a in attempts.EnumerateArray()) await WaitUntilDone(http, a.GetProperty("id").GetGuid());
+        api.Transcriber.Next = "";
+        try
+        {
+            var id = await UploadId(http);
+            await WaitUntilDone(http, id);
+            return id;
+        }
+        finally { api.Transcriber.Next = null; }
+    }
+
+    private static async Task AssertAllowance(HttpClient http, int usedThisMonth, int extra)
+    {
+        var status = await Status(http);
+        Assert.Equal(usedThisMonth, status.GetProperty("usedThisMonth").GetInt32());
+        Assert.Equal(extra, status.GetProperty("extraRecordings").GetInt32());
+        Assert.Equal(1, status.GetProperty("freeLeft").GetInt32());
+    }
+
+    [Fact]
+    public async Task Free_recording_is_kept_when_the_ai_fails_because_retrying_costs_nothing()
+    {
+        var (http, _) = await NewUser(Nothing);
+        api.Evaluator.FailNext(1);
+        var id = await UploadId(http);
+        await WaitUntilDone(http, id);
+        Assert.Equal(0, (await Status(http)).GetProperty("freeLeft").GetInt32());
+
+        await http.PostAsync($"/attempts/{id}/retry", null);
+        await WaitUntilDone(http, id);
+        var detail = await http.GetFromJsonAsync<JsonElement>($"/attempts/{id}");
+        Assert.Equal("Done", detail.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Free_recording_comes_back_when_the_upload_cannot_be_stored()
+    {
+        var (http, userId) = await NewUser(Nothing);
+        // A file where the user's folder should be makes storing the audio fail.
+        Directory.CreateDirectory(api.StoragePath);
+        var blocker = Path.Combine(api.StoragePath, userId.ToString());
+        await File.WriteAllTextAsync(blocker, "");
+        try
+        {
+            var failed = false;
+            try { failed = await Upload(http) == HttpStatusCode.InternalServerError; }
+            catch (IOException) { failed = true; } // the test server passes the exception through
+            Assert.True(failed);
+        }
+        finally { File.Delete(blocker); }
+
+        Assert.Equal(1, (await Status(http)).GetProperty("freeLeft").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, await Upload(http));
+    }
+
+    [Fact]
     public async Task A_pack_is_credited_once_however_often_it_is_synced()
     {
         var (http, userId) = await NewUser(Nothing);
@@ -137,6 +240,13 @@ public class BillingTests(ApiFixture api)
 
     private static async Task<HttpStatusCode> Upload(HttpClient http) =>
         (await http.PostAsync("/attempts", Form(await TopicId(http)))).StatusCode;
+
+    private static async Task<Guid> UploadId(HttpClient http)
+    {
+        var res = await http.PostAsync("/attempts", Form(await TopicId(http)));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
 
     private static async Task<int> TopicId(HttpClient http) =>
         (await http.GetFromJsonAsync<JsonElement>("/topics/random")).GetProperty("id").GetInt32();

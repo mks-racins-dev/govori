@@ -46,6 +46,9 @@ namespace Govori.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("ChargedTo")
+                        .HasColumnType("integer");
+
                     b.Property<double?>("Clarity")
                         .HasColumnType("double precision");
 

@@ -389,6 +389,67 @@ public class ApiFlowTests(ApiFixture api)
         }
     }
 
+    [Fact]
+    public async Task Five_users_are_evaluated_at_once_and_a_sixth_waits()
+    {
+        var users = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => api.SignIn()));
+        var topicId = await TopicId(users[0]);
+        api.Evaluator.Hold();
+        try
+        {
+            var ids = await Task.WhenAll(users.Select(u => Upload(u, topicId, 60)));
+            await WaitForRunning(5);
+            await Task.Delay(500);
+            Assert.Equal(5, api.Evaluator.Running);
+
+            api.Evaluator.Release();
+            await Task.WhenAll(users.Zip(ids, (u, id) => WaitForStatus(u, id, "Done")));
+        }
+        finally
+        {
+            api.Evaluator.Release();
+        }
+    }
+
+    [Fact]
+    public async Task One_users_attempts_go_in_order_and_others_can_delete_meanwhile()
+    {
+        var busy = await api.SignIn();
+        var other = await api.SignIn();
+        var topicId = await TopicId(busy);
+        var old = await Upload(other, topicId, 60);
+        await WaitForStatus(other, old, "Done");
+
+        api.Evaluator.Hold();
+        try
+        {
+            var first = await Upload(busy, topicId, 60);
+            var second = await Upload(busy, topicId, 60);
+            await WaitForRunning(1);
+            await Task.Delay(500);
+            Assert.Equal(1, api.Evaluator.Running);
+
+            // Someone else's evaluation must not hold up a deletion.
+            var deleted = await other.DeleteAsync($"/attempts/{old}").WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+            api.Evaluator.Release();
+            await WaitForStatus(busy, first, "Done");
+            var detail = await WaitForStatus(busy, second, "Done");
+            Assert.Contains("prev=8", detail.GetProperty("reviewText").GetString());
+        }
+        finally
+        {
+            api.Evaluator.Release();
+        }
+    }
+
+    private async Task WaitForRunning(int count)
+    {
+        for (var i = 0; i < 100 && api.Evaluator.Running < count; i++) await Task.Delay(100);
+        Assert.Equal(count, api.Evaluator.Running);
+    }
+
     private static MultipartFormDataContent Form(int topicId, int durationSec)
     {
         var file = new ByteArrayContent(FakeAudio);

@@ -133,7 +133,7 @@ public static class Endpoints
             if (await db.Attempts.CountAsync(a => a.UserId == userId && a.CreatedAt > since, ct) >= DailyAttemptLimit)
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             // No recordings left: the app opens the paywall. Charged last, once the upload is known to be valid.
-            if (!await billing.TryChargeAsync(userId, ct))
+            if (await billing.ChargeAsync(userId, ct) is not { } charge)
                 return Results.StatusCode(StatusCodes.Status402PaymentRequired);
 
             var attempt = new Attempt
@@ -142,16 +142,27 @@ public static class Endpoints
                 UserId = userId,
                 TopicId = topicId,
                 DurationSec = Math.Clamp(durationSec, 0, 120),
+                ChargedTo = charge,
                 Status = AttemptStatus.Processing,
                 CreatedAt = DateTime.UtcNow,
             };
             attempt.AudioKey = $"{userId}/{attempt.Id}.m4a";
 
-            await using (var stream = audio.OpenReadStream())
-                await storage.SaveAsync(attempt.AudioKey, stream, ct);
+            try
+            {
+                await using (var stream = audio.OpenReadStream())
+                    await storage.SaveAsync(attempt.AudioKey, stream, ct);
 
-            db.Attempts.Add(attempt);
-            await db.SaveChangesAsync(ct);
+                db.Attempts.Add(attempt);
+                await db.SaveChangesAsync(ct);
+            }
+            catch
+            {
+                // The app offers to send the recording again, which would be charged a second time. Not cancelled with
+                // the request: a dropped connection is one of the ways to get here.
+                await billing.GiveBackAsync(userId, charge, attempt.CreatedAt, CancellationToken.None);
+                throw;
+            }
             EvaluationWorker.Wake();
             return Results.Ok(new { id = attempt.Id });
         }).DisableAntiforgery();
@@ -261,25 +272,17 @@ public static class Endpoints
 
         g.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, GovoriDbContext db, IAudioStorage storage, CancellationToken ct) =>
         {
-            await EvaluationWorker.ProcessingLock.WaitAsync(ct);
-            IDisposable? reviewLock = null;
-            try
-            {
-                reviewLock = await ReviewLocks.AcquireAsync(id, ct);
-                var a = await db.Attempts.Include(x => x.Evaluation).FirstOrDefaultAsync(x => x.Id == id && x.UserId == user.UserId(), ct);
-                if (a is null) return Results.NotFound();
+            var userId = user.UserId();
+            using var userLock = await EvaluationWorker.UserLocks.AcquireAsync(userId, ct);
+            using var reviewLock = await ReviewLocks.AcquireAsync(id, ct);
+            var a = await db.Attempts.Include(x => x.Evaluation).FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+            if (a is null) return Results.NotFound();
 
-                await storage.DeleteAsync(a.AudioKey, ct);
-                if (a.ReviewAudioKey is not null) await storage.DeleteAsync(a.ReviewAudioKey, ct);
-                db.Attempts.Remove(a);
-                await db.SaveChangesAsync(ct);
-                return Results.NoContent();
-            }
-            finally
-            {
-                reviewLock?.Dispose();
-                EvaluationWorker.ProcessingLock.Release();
-            }
+            await storage.DeleteAsync(a.AudioKey, ct);
+            if (a.ReviewAudioKey is not null) await storage.DeleteAsync(a.ReviewAudioKey, ct);
+            db.Attempts.Remove(a);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
         });
     }
 
@@ -335,10 +338,10 @@ public static class Endpoints
         // Required by App Store guideline 5.1.1(v): users must be able to delete their account in-app.
         g.MapDelete("/", async (ClaimsPrincipal user, GovoriDbContext db, IAudioStorage storage, CancellationToken ct) =>
         {
-            await EvaluationWorker.ProcessingLock.WaitAsync(ct);
+            var userId = user.UserId();
+            var userLock = await EvaluationWorker.UserLocks.AcquireAsync(userId, ct);
             try
             {
-                var userId = user.UserId();
                 var attempts = await db.Attempts.Include(a => a.Evaluation).Where(a => a.UserId == userId).ToListAsync(ct);
                 foreach (var a in attempts)
                 {
@@ -364,7 +367,7 @@ public static class Endpoints
             }
             finally
             {
-                EvaluationWorker.ProcessingLock.Release();
+                userLock.Dispose();
             }
         });
     }
