@@ -15,10 +15,10 @@ jest.mock('@/lib/local-prefs', () => ({ remindersOff: { get: () => false, set: j
 const schedule = Notifications.scheduleNotificationAsync as jest.Mock;
 
 /** The reminders planned when the app is opened at `now`. */
-async function planAt(now: Date) {
+async function planAt(now: Date, answeredToday = false) {
   jest.setSystemTime(now);
   schedule.mockClear();
-  await scheduleReminders(false);
+  await scheduleReminders(answeredToday);
   return schedule.mock.calls.map(([request]) => ({
     title: request.content.title as string,
     date: request.trigger.date as Date,
@@ -62,4 +62,13 @@ test('planning again gives each day the same hour and text', async () => {
       byDay.set(day, reminder);
     }
   }
+});
+
+// 28 December 2026 is a Monday, so the next reminder day is Wednesday the 30th.
+test.each([
+  ['it is already 16:00', new Date(2026, 11, 28, 16), false],
+  ['the topic is already answered', new Date(2026, 11, 28, 9), true],
+])('Monday gets no reminder when %s', async (_, now, answeredToday) => {
+  const [first] = await planAt(now, answeredToday);
+  expect(first.date).toEqual(new Date(2026, 11, 30, 16));
 });
