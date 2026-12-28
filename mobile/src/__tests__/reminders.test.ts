@@ -72,3 +72,14 @@ test.each([
   const [first] = await planAt(now, answeredToday);
   expect(first.date).toEqual(new Date(2026, 11, 30, 16));
 });
+
+// Day 0 of the count is a Thursday: weeks counted from it would give Friday a text out of turn.
+test('texts go in the order of the list, also from one week to the next', async () => {
+  const order = t.reminders.map((r) => r.title);
+  const byDay = new Map<number, string>();
+  for (let i = 0; i < 365; i += 7) {
+    for (const { date, title } of await planAt(new Date(2026, 11, 17 + i, 9))) byDay.set(date.getTime(), title);
+  }
+  const shown = [...byDay.values()].map((title) => order.indexOf(title));
+  for (let i = 1; i < shown.length; i++) expect(shown[i]).toBe((shown[i - 1] + 1) % order.length);
+});
