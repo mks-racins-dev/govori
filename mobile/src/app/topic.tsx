@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { MicArt, ShuffleIcon } from '@/components/icons';
@@ -19,6 +19,13 @@ function prepSeconds(difficulty: number) {
   return 5 + 5 * Math.min(Math.max(difficulty, 1), 3);
 }
 
+function subscribeToAppState(onChange: () => void) {
+  const subscription = AppState.addEventListener('change', onChange);
+  return () => subscription.remove();
+}
+
+const isAppActive = () => AppState.currentState === 'active';
+
 export default function TopicScreen() {
   const { category, genre, daily } = useLocalSearchParams<{ category?: string; genre?: string; daily?: string }>();
   // The topic of the day comes in as a parameter: no random pick and no rerolls.
@@ -28,6 +35,9 @@ export default function TopicScreen() {
   const [secondsLeft, setSecondsLeft] = useState(prepSeconds(1));
   // Paused prep: the countdown waits for as long as the topic needs thinking over.
   const [paused, setPaused] = useState(false);
+  // Android can keep timers running in the background, where the recording would start unseen.
+  const appActive = useSyncExternalStore(subscribeToAppState, isAppActive);
+  const started = useRef(false);
   const billing = useBilling();
 
   // Nothing left to record with: the paywall opens before the user spends effort on a topic.
@@ -49,7 +59,9 @@ export default function TopicScreen() {
     : random;
 
   const start = () => {
-    if (!topic.data) return;
+    // The screen stays until the next one opens: another press or tick must not open a second recording.
+    if (!topic.data || started.current) return;
+    started.current = true;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace({
       pathname: '/record',
@@ -65,10 +77,10 @@ export default function TopicScreen() {
   }, [topic.data, blocked]);
 
   useEffect(() => {
-    if (!topic.data || blocked || paused) return;
+    if (!topic.data || blocked || paused || !appActive) return;
     const id = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
     return () => clearInterval(id);
-  }, [topic.data, blocked, paused]);
+  }, [topic.data, blocked, paused, appActive]);
 
   const togglePause = () => {
     Haptics.selectionAsync();
