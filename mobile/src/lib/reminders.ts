@@ -11,6 +11,9 @@ const HOUR = 16;
 const WEEKS = 4;
 const DAY = 86_400_000; 
 
+const ID_PREFIX = 'daily-reminder-';
+const DAILY_URL = '/daily';
+
 const dayNumber = (d: Date) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
 
 function plan(now: Date, skipToday: boolean) {
@@ -27,6 +30,30 @@ function plan(now: Date, skipToday: boolean) {
     out.push({ date: day, text: t.reminders[seq % t.reminders.length] });
   }
   return out;
+}
+
+/** One id per day, so scheduling a day again replaces its reminder. */
+const reminderId = (d: Date) => ID_PREFIX + new Date(dayNumber(d) * DAY).toISOString().slice(0, 10);
+
+/** Earlier versions scheduled reminders under random ids; those are recognized by their link. */
+const isReminder = ({ identifier, content }: Notifications.NotificationRequest) =>
+  identifier.startsWith(ID_PREFIX) || content.data?.url === DAILY_URL;
+
+/** Cancels the topic-of-the-day reminders and leaves every other notification scheduled. */
+async function cancelReminders() {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled.filter(isReminder).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+  );
+}
+
+let queue = Promise.resolve();
+
+/** Runs changes to the schedule one at a time, so turning reminders off cannot overlap with planning them. */
+function enqueue(change: () => Promise<void>) {
+  // Reminders are best-effort.
+  queue = queue.then(change).catch(() => {});
+  return queue;
 }
 
 Notifications.setNotificationHandler({
@@ -49,7 +76,12 @@ export async function remindersEnabled() {
 
 export async function setRemindersOn(on: boolean): Promise<'ok' | 'blocked'> {
   remindersOff.set(!on);
-  if (!on || Platform.OS === 'web') return 'ok';
+  if (Platform.OS === 'web') return 'ok';
+  if (!on) {
+    // Right away: planning again waits for the day's topic, which does not load offline.
+    await enqueue(cancelReminders);
+    return 'ok';
+  }
   let { status, canAskAgain } = await Notifications.getPermissionsAsync();
   if (status !== 'granted' && canAskAgain) ({ status } = await Notifications.requestPermissionsAsync());
   if (status === 'granted') return 'ok';
@@ -59,17 +91,16 @@ export async function setRemindersOn(on: boolean): Promise<'ok' | 'blocked'> {
 
 export async function scheduleReminders(answeredToday: boolean) {
   if (Platform.OS === 'web') return;
-  try {
+  await enqueue(async () => {
     const { status } = await Notifications.getPermissionsAsync();
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    await cancelReminders();
     if (status !== 'granted' || remindersOff.get()) return;
     for (const { date, text } of plan(new Date(), answeredToday)) {
       await Notifications.scheduleNotificationAsync({
-        content: { title: text.title, body: text.body, data: { url: '/daily' } },
+        identifier: reminderId(date),
+        content: { title: text.title, body: text.body, data: { url: DAILY_URL } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date },
       });
     }
-  } catch {
-    // Reminders are best-effort.
-  }
+  });
 }

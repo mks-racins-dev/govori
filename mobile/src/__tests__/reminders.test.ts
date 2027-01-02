@@ -1,16 +1,32 @@
 import * as Notifications from 'expo-notifications';
 
 import { t } from '@/i18n/ru';
-import { scheduleReminders } from '@/lib/reminders';
+import { scheduleReminders, setRemindersOn } from '@/lib/reminders';
+
+// Keeps what is scheduled, by id, as the phone does.
+const mockScheduled = new Map<string, Notifications.NotificationRequestInput>();
+let mockOff = false;
 
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
   getPermissionsAsync: jest.fn(async () => ({ status: 'granted', canAskAgain: true })),
-  cancelAllScheduledNotificationsAsync: jest.fn(async () => {}),
-  scheduleNotificationAsync: jest.fn(async () => 'id'),
+  getAllScheduledNotificationsAsync: jest.fn(async () => [...mockScheduled.values()]),
+  cancelScheduledNotificationAsync: jest.fn(async (id: string) => void mockScheduled.delete(id)),
+  scheduleNotificationAsync: jest.fn(async (request) => {
+    const identifier = request.identifier ?? `random-${mockScheduled.size}`;
+    mockScheduled.set(identifier, { ...request, identifier });
+    return identifier;
+  }),
   SchedulableTriggerInputTypes: { DATE: 'date' },
 }));
-jest.mock('@/lib/local-prefs', () => ({ remindersOff: { get: () => false, set: jest.fn() } }));
+jest.mock('@/lib/local-prefs', () => ({
+  remindersOff: {
+    get: () => mockOff,
+    set: (off: boolean) => {
+      mockOff = off;
+    },
+  },
+}));
 
 const schedule = Notifications.scheduleNotificationAsync as jest.Mock;
 
@@ -25,7 +41,13 @@ async function planAt(now: Date, answeredToday = false) {
   }));
 }
 
-beforeEach(() => jest.useFakeTimers());
+const ids = () => [...mockScheduled.keys()];
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockScheduled.clear();
+  mockOff = false;
+});
 afterEach(() => jest.useRealTimers());
 
 // An invalid date crashes the iOS app natively, where no try/catch can stop it.
@@ -82,4 +104,51 @@ test('texts go in the order of the list, also from one week to the next', async 
   }
   const shown = [...byDay.values()].map((title) => order.indexOf(title));
   for (let i = 1; i < shown.length; i++) expect(shown[i]).toBe((shown[i - 1] + 1) % order.length);
+});
+
+describe('with a notification of another kind scheduled', () => {
+  const now = new Date(2026, 11, 28, 9);
+  const other = { identifier: 'streak', content: { title: 'Streak', data: { url: '/profile' } }, trigger: null };
+
+  beforeEach(() => {
+    jest.setSystemTime(now);
+    mockScheduled.set(other.identifier, other);
+  });
+
+  test('planning again keeps it and does not duplicate reminders', async () => {
+    await scheduleReminders(false);
+    const planned = ids();
+    await scheduleReminders(false);
+    expect(ids()).toEqual(planned);
+    expect(planned).toHaveLength(13);
+    expect(mockScheduled.get('streak')).toBe(other);
+  });
+
+  // No planning follows here, as when the phone is offline.
+  test('turning reminders off removes only the reminders', async () => {
+    await scheduleReminders(false);
+    await setRemindersOn(false);
+    expect(ids()).toEqual(['streak']);
+  });
+
+  test('turning reminders off while they are being planned leaves none', async () => {
+    await Promise.all([scheduleReminders(false), setRemindersOn(false)]);
+    expect(ids()).toEqual(['streak']);
+  });
+
+  test('turning reminders off and on again creates no duplicates', async () => {
+    await scheduleReminders(false);
+    const planned = ids().sort();
+    await setRemindersOn(false);
+    await setRemindersOn(true);
+    await Promise.all([scheduleReminders(false), scheduleReminders(false)]);
+    expect(ids().sort()).toEqual(planned);
+  });
+
+  test('reminders of earlier versions, under random ids, are replaced', async () => {
+    mockScheduled.set('random', { ...other, identifier: 'random', content: { title: 'Old', data: { url: '/daily' } } });
+    await scheduleReminders(false);
+    expect(ids()).not.toContain('random');
+    expect(ids()).toHaveLength(13);
+  });
 });
